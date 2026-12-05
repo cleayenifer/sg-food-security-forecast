@@ -1,0 +1,9 @@
+# Python packages used in this project.
+# Update this list to match what your notebooks actually import.
+pandas
+numpy
+matplotlib
+seaborn
+statsmodels
+scikit-learn
+jupyter
