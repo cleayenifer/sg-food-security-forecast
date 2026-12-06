@@ -32,6 +32,11 @@ def forecast_agri_land_share(land_full, step=config.AGRI_LAND_PCT_STEP, end_year
     return out
 
 
+def last_observed_agri_year(land):
+    """Last year with an observed '% of agricultural land' (later years are assumptions)."""
+    return int(land.dropna(subset=["% of agricultural land"])["year"].max())
+
+
 def split_farm_land(land_full, farms):
     """Split agricultural land between protein and fibre farms using their average share of
     land-based farms (2019 onwards). `farms` must come from farms.prepare_farm_counts."""

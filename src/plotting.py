@@ -1,25 +1,30 @@
-"""Figures for the summary notebook. Each function takes pipeline outputs and returns a Figure."""
+"""Figures for the summary notebook. Each function returns a matplotlib Figure."""
 
 import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.ticker import MaxNLocator
 
 from . import config
+from .series import SERIES
 
 HIST = "#2a6f97"      # observed data
 FC = "#e07a5f"        # forecast
+ALT = "#81b29a"       # alternative model
 TARGET = "#6c757d"    # policy target lines
 
 
-def _split(ax, df, col, last_obs, label, marker="o"):
-    hist, fc = df[df["year"] <= last_obs], df[df["year"] >= last_obs]
-    ax.plot(hist["year"], hist[col], marker=marker, ms=3, color=HIST, label=f"{label} (actual)")
-    ax.plot(fc["year"], fc[col], marker=marker, ms=3, ls="--", color=FC, label=f"{label} (forecast)")
-
-
-def _finish(ax, title, ylabel):
+def _finish(ax, title, ylabel=None):
     ax.set_title(title, loc="left", fontsize=11)
-    ax.set_ylabel(ylabel)
+    if ylabel:
+        ax.set_ylabel(ylabel)
     ax.spines[["top", "right"]].set_visible(False)
     ax.grid(axis="y", alpha=0.3)
+
+
+def _split(ax, df, col, last_obs, label, color=FC, marker="o"):
+    hist, fc = df[df["year"] <= last_obs], df[df["year"] >= last_obs]
+    ax.plot(hist["year"], hist[col], marker=marker, ms=3, color=HIST, label=f"{label} (actual)")
+    ax.plot(fc["year"], fc[col], marker=marker, ms=3, ls="--", color=color, label=f"{label} (forecast)")
 
 
 def save(fig, name):
@@ -28,12 +33,18 @@ def save(fig, name):
     fig.savefig(config.FIGURES_DIR / f"{name}.png", dpi=150, bbox_inches="tight")
 
 
-def plot_final_percentage(r):
-    """Local share of fibre and protein against the 2035 targets (the headline result)."""
+# ---------------------------------------------------------------- headline
+def plot_final_percentage(r, mc=None, title_suffix=""):
+    """Local share of fibre and protein vs the 2035 targets, with the Monte Carlo 90% band."""
     fp = r["final_percentage"].dropna()
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.2), sharex=True)
-    for ax, col, target, name in [(axes[0], "Final Percentage", config.TARGET_FIBRE_PCT, "Fibre"),
-                                  (axes[1], "Final Percentage - Protein", config.TARGET_PROTEIN_PCT, "Protein")]:
+    for ax, col, key, target, name in [
+            (axes[0], "Final Percentage", "fibre", config.TARGET_FIBRE_PCT, "Fibre"),
+            (axes[1], "Final Percentage - Protein", "protein", config.TARGET_PROTEIN_PCT, "Protein")]:
+        if mc is not None:
+            band = mc[mc["year"] >= 2025]
+            ax.fill_between(band["year"], band[f"{key} p5"], band[f"{key} p95"], color=FC, alpha=0.18,
+                            lw=0, label="90% simulation band")
         _split(ax, fp, col, 2025, name)
         ax.axhline(target, color=TARGET, ls=":", lw=1.5)
         ax.annotate(f"2035 target: {target}%", (fp["year"].min(), target), xytext=(0, 4),
@@ -41,56 +52,176 @@ def plot_final_percentage(r):
         last = fp.iloc[-1]
         ax.annotate(f"{last[col]:.1f}%", (last["year"], last[col]), xytext=(4, 0),
                     textcoords="offset points", color=FC, fontsize=9, va="center")
-        ax.set_ylim(0, target * 1.2)
-        _finish(ax, f"{name}: local share of consumption", "%")
-        ax.legend(frameon=False, fontsize=8, loc="lower right")
+        top = max(target * 1.25, (mc[f"{key} p95"].max() * 1.05) if mc is not None else 0)
+        ax.set_ylim(0, top)
+        _finish(ax, f"{name}: local share of consumption{title_suffix}", "%")
+        ax.legend(frameon=False, fontsize=8, loc="upper right")
     fig.tight_layout()
     return fig
 
 
+# ---------------------------------------------------------------- model selection
+def plot_backtest(bt, selected):
+    """MASE of every candidate model for each series; the selected model is filled."""
+    series = list(dict.fromkeys(bt["series"]))
+    fig, ax = plt.subplots(figsize=(10, 0.45 * len(series) + 1.2))
+    for i, s in enumerate(series):
+        g = bt[(bt["series"] == s) & (bt["status"] == "ok")]
+        for _, row in g.iterrows():
+            chosen = row["model"] == selected[s]
+            ax.scatter(row["MASE"], i, s=60 if chosen else 28, zorder=3 if chosen else 2,
+                       color=FC if chosen else "white", edgecolor=FC if chosen else HIST, lw=1.2)
+        ax.annotate(selected[s], (g["MASE"].max(), i), xytext=(10, 0), textcoords="offset points",
+                    va="center", fontsize=8, color=FC)
+    ax.axvline(1, color=TARGET, ls=":", lw=1)
+    ax.set_yticks(range(len(series)))
+    ax.set_yticklabels([SERIES[s].label for s in series])
+    ax.invert_yaxis()
+    ax.set_xscale("log")
+    ax.set_xlim(right=bt["MASE"].max() * 4)
+    ax.set_xlabel("MASE, rolling-origin backtest (log scale; lower is better, 1 = one-step naive error)")
+    _finish(ax, "Backtest error of each candidate model (filled = selected)")
+    ax.grid(axis="x", alpha=0.3)
+    fig.tight_layout()
+    return fig
+
+
+def plot_series_forecasts(r, n=500, seed=config.RANDOM_SEED):
+    """Every statistically forecast series: history, forecast, and 90% simulated band."""
+    names = [n_ for n_, s in SERIES.items() if s.used_in_final]
+    cols = 3
+    rows = int(np.ceil(len(names) / cols))
+    fig, axes = plt.subplots(rows, cols, figsize=(15, 3.3 * rows))
+    rng = np.random.RandomState(seed)
+    for ax, name in zip(axes.flat, names):
+        f = r["forecasts"][name]
+        years, values = f["years"], f["values"]
+        start = max(years[0], years[-1] - 25)
+        keep = years >= start
+        ax.plot(years[keep], values[keep], "o-", ms=2.5, color=HIST, label="actual")
+        fy = f["frame"].loc[f["frame"]["forecast"], "year"].values
+        sims = np.maximum(f["model"].simulate(len(fy), n, rng), 0)
+        ax.fill_between(fy, np.percentile(sims, 5, axis=0), np.percentile(sims, 95, axis=0),
+                        color=FC, alpha=0.18, lw=0, label="90% band")
+        ax.plot(np.r_[years[-1], fy], np.r_[values[-1], f["forecast"]], "o--", ms=2.5, color=FC, label="forecast")
+        _finish(ax, f"{SERIES[name].label}: {f['model_name']}", SERIES[name].unit)
+        ax.tick_params(labelsize=8)
+        ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+    for ax in list(axes.flat)[len(names):]:
+        ax.axis("off")
+    axes.flat[0].legend(frameon=False, fontsize=8)
+    fig.tight_layout()
+    return fig
+
+
+# ---------------------------------------------------------------- veg regression
+def plot_veg_specs(summary, selected):
+    """Backtest MASE of each regression spec and the two benchmarks."""
+    t = summary.sort_values("MASE", ascending=False)
+    fig, ax = plt.subplots(figsize=(9, 0.42 * len(t) + 1.2))
+    colors = [FC if m == selected else (ALT if m in ("Naive", "DampedTrend") else HIST) for m in t.index]
+    ax.barh(range(len(t)), t["MASE"], color=colors, alpha=0.85)
+    for i, (m, row) in enumerate(t.iterrows()):
+        note = f"  {row['MASE']:.2f}" + ("" if row["origins"] >= 10 else f"  (only {int(row['origins'])} origins)")
+        ax.annotate(note, (row["MASE"], i), va="center", fontsize=8)
+    ax.set_yticks(range(len(t)))
+    ax.set_yticklabels(t.index, fontsize=9)
+    ax.axvline(1, color=TARGET, ls=":", lw=1)
+    ax.set_xlabel("MASE, rolling-origin backtest 2005–2022, 1–3 years ahead (lower is better)")
+    _finish(ax, "Veg production: regression specs vs benchmarks (orange = selected, green = benchmarks)")
+    ax.margins(x=0.25)
+    fig.tight_layout()
+    return fig
+
+
+def plot_veg_methods(runs):
+    """Veg production forecasts from several runs: list of (result, label)."""
+    fig, ax = plt.subplots(figsize=(9, 4))
+    r0 = runs[0][0]
+    hist = r0["veg_prod"][(r0["veg_prod"]["year"] >= 1991) & (r0["veg_prod"]["year"] <= 2025)]
+    ax.plot(hist["year"], hist["local production of veg"], "o-", ms=3, color=HIST, label="Actual")
+    for (r, label), color in zip(runs, [FC, ALT, TARGET, "#b5838d"]):
+        fc = r["veg_prod"][r["veg_prod"]["year"] >= 2025]
+        ax.plot(fc["year"], fc["local production of veg"], "o--", ms=3, color=color, label=label)
+    _finish(ax, "Local vegetable production forecasts", "tonnes")
+    ax.legend(frameon=False, fontsize=8)
+    fig.tight_layout()
+    return fig
+
+
+# ---------------------------------------------------------------- solver
+def plot_tradeoff(df, xkey, ykey, xlabel, ylabel, title, x_pct=False, y_pct=False, default=None):
+    """Combinations of two levers that just reach a target (above the line = target met)."""
+    d = df.dropna()
+    fx = 100 if x_pct else 1
+    fy = 100 if y_pct else 1
+    fig, ax = plt.subplots(figsize=(7, 4.2))
+    ax.plot(d[xkey] * fx, d[ykey] * fy, "o-", color=FC, label="just reaches the target")
+    if default is not None:
+        ax.scatter([default[0] * fx], [default[1] * fy], color=HIST, zorder=3, label="current assumptions")
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel(ylabel)
+    _finish(ax, title)
+    ax.legend(frameon=False, fontsize=8)
+    fig.tight_layout()
+    return fig
+
+
+# ---------------------------------------------------------------- sensitivity
+def plot_tornado(table, key="fibre", title=""):
+    """Horizontal bars from the low to the high value of each assumption (2035 share)."""
+    t = table[table[f"{key} swing"] > 1e-9].sort_values(f"{key} swing")
+    base = table.attrs[f"{key}_base"]
+    fig, ax = plt.subplots(figsize=(9, 0.5 * max(len(t), 1) + 1.2))
+    for i, (_, row) in enumerate(t.iterrows()):
+        lo, hi = row[f"{key} @low"], row[f"{key} @high"]
+        ax.barh(i, hi - base, left=base, color=FC, alpha=0.8)
+        ax.barh(i, lo - base, left=base, color=HIST, alpha=0.8)
+        ax.annotate(f"{row['low']:.3g} → {lo:.1f}%", (min(lo, hi), i), xytext=(-4, 0), textcoords="offset points",
+                    ha="right", va="center", fontsize=8)
+        ax.annotate(f"{row['high']:.3g} → {hi:.1f}%", (max(lo, hi), i), xytext=(4, 0), textcoords="offset points",
+                    ha="left", va="center", fontsize=8)
+    ax.axvline(base, color="black", lw=1)
+    ax.set_yticks(range(len(t)))
+    ax.set_yticklabels(t["assumption"], fontsize=9)
+    ax.set_xlabel(f"2035 {key} local share (%)   blue = low value, orange = high value")
+    _finish(ax, title or f"Sensitivity of 2035 {key} share (base {base:.1f}%)")
+    ax.margins(x=0.35)
+    fig.tight_layout()
+    return fig
+
+
+# ---------------------------------------------------------------- context
 def plot_land(r):
     land = r["land"]
     fig, axes = plt.subplots(1, 2, figsize=(12, 4))
     _split(axes[0], land.dropna(subset=["land area"]), "land area", 2025, "Land area")
-    _finish(axes[0], "Total land area", "km²")
+    _finish(axes[0], "Total land area (interpolated to the 2030 target)", "km²")
     axes[0].legend(frameon=False, fontsize=8)
     sub = land[land["year"] >= 2000]
     axes[1].plot(sub["year"], sub["land_fibrefarm_sqkm"], color=HIST, label="Fibre farms")
     axes[1].plot(sub["year"], sub["land_proteinfarm_sqkm"], color=FC, label="Land-based protein farms")
-    axes[1].axvline(2025.5, color=TARGET, ls=":", lw=1)
-    _finish(axes[1], "Agricultural land by farm type", "km²")
+    axes[1].axvline(r["veg_train_end"] + 0.5, color=TARGET, ls=":", lw=1)
+    _finish(axes[1], "Agricultural land by farm type (assumed after the dotted line)", "km²")
     axes[1].legend(frameon=False, fontsize=8)
     fig.tight_layout()
     return fig
 
 
-def plot_farms(r):
-    fig, axes = plt.subplots(1, 2, figsize=(12, 4))
-    pf = r["protein_farms"][r["protein_farms"]["year"] >= 2019]
-    _split(axes[0], pf, "Number of Protein Farms", 2025, "Protein farms")
-    _finish(axes[0], "Protein farms (ARIMA)", "farms")
-    ff = r["fibre_farms"][r["fibre_farms"]["year"] >= 2019]
-    _split(axes[1], ff, "Number of Fibre Farms", 2025, "Fibre farms")
-    _finish(axes[1], "Fibre farms (Prophet)", "farms")
-    for ax in axes:
-        ax.legend(frameon=False, fontsize=8)
-    fig.tight_layout()
-    return fig
-
-
 def plot_farms_vs_production(r):
-    """Number of farms vs local production: the negative relationship that motivated
-    modelling production from costs instead of farm counts."""
-    lp = r["local_prod_singstat"]
-    protein = r["protein_farms"].merge(lp[["year", "Local Production of Protein (Tonnes)"]], on="year").dropna()
-    fibre = r["fibre_farms"].merge(lp[["year", "Local Production Of Vegetables (Tonnes)"]], on="year").dropna()
+    """Observed farm counts vs local production (2019–2025 only)."""
+    lp = r["inputs"]["local_prod_singstat"]
+    farms = r["farms"][["year", "protein farms", "fibre farms"]].astype({"year": int})
+    d = farms.merge(lp[["year", "Local Production of Protein (Tonnes)", "Local Production Of Vegetables (Tonnes)"]]
+                    .astype({"year": int}), on="year").dropna()
     fig, axes = plt.subplots(1, 2, figsize=(11, 4))
-    axes[0].scatter(protein["Number of Protein Farms"], protein["Local Production of Protein (Tonnes)"], color=HIST)
-    _finish(axes[0], "Protein farms vs production", "tonnes")
-    axes[0].set_xlabel("number of protein farms")
-    axes[1].scatter(fibre["Number of Fibre Farms"], fibre["Local Production Of Vegetables (Tonnes)"], color=HIST)
-    _finish(axes[1], "Fibre farms vs production", "tonnes")
-    axes[1].set_xlabel("number of fibre farms")
+    for ax, x, y, name in [(axes[0], "protein farms", "Local Production of Protein (Tonnes)", "Protein"),
+                           (axes[1], "fibre farms", "Local Production Of Vegetables (Tonnes)", "Fibre")]:
+        ax.scatter(d[x], d[y].astype(float), color=HIST)
+        for _, row in d.iterrows():
+            ax.annotate(str(row["year"]), (row[x], float(row[y])), xytext=(3, 3), textcoords="offset points", fontsize=7)
+        _finish(ax, f"{name} farms vs production (observed)", "tonnes")
+        ax.set_xlabel(f"number of {name.lower()} farms")
     fig.tight_layout()
     return fig
 
@@ -105,46 +236,6 @@ def plot_costs(r):
     _split(axes[2], lc, "labour cost (veg)", 2025, "Veg")
     _finish(axes[2], "Labour cost, veg farms", "$")
     for ax in axes:
-        ax.legend(frameon=False, fontsize=8)
-    fig.tight_layout()
-    return fig
-
-
-def plot_production(r):
-    fig, axes = plt.subplots(1, 2, figsize=(12, 4))
-    veg = r["veg_prod"][r["veg_prod"]["year"] >= 2000]
-    _split(axes[0], veg, "local production of veg", 2025, "Vegetables")
-    _finish(axes[0], "Local vegetable production (regression)", "tonnes")
-    _split(axes[1], r["protein_prod"][r["protein_prod"]["year"] >= 2014], "local production of protein", 2025, "Protein")
-    _finish(axes[1], "Local protein production (per-farm output)", "tonnes")
-    for ax in axes:
-        ax.legend(frameon=False, fontsize=8)
-    fig.tight_layout()
-    return fig
-
-
-def plot_veg_fit(fit_df):
-    fig, ax = plt.subplots(figsize=(7, 4))
-    ax.plot(fit_df["year"], fit_df["actual"], "o-", ms=3, color=HIST, label="Actual")
-    ax.plot(fit_df["year"], fit_df["fitted"], "o--", ms=3, color=FC, label="Fitted (regression)")
-    _finish(ax, "Veg production regression: in-sample fit", "tonnes")
-    ax.legend(frameon=False, fontsize=8)
-    fig.tight_layout()
-    return fig
-
-
-def plot_trade(r):
-    fig, axes = plt.subplots(2, 2, figsize=(12, 7.5))
-    _split(axes[0, 0], r["fibre_imports"], "Fibre - Import (tonnes)", 2023, "Veg imports")
-    _finish(axes[0, 0], "Vegetable imports (stochastic growth)", "tonnes")
-    _split(axes[0, 1], r["protein_imports"], "Protein - Import (tonnes)", 2023, "Protein imports")
-    _finish(axes[0, 1], "Protein imports (stochastic growth)", "tonnes")
-    fe = r["fibre_exports"][r["fibre_exports"]["year"] >= 2000]
-    _split(axes[1, 0], fe, "Fibre - Export (tonnes)", 2025, "Veg exports")
-    _finish(axes[1, 0], "Vegetable exports (SARIMA)", "tonnes")
-    _split(axes[1, 1], r["seafood_exports"], "Seafood Export Volume", 2021, "Seafood exports")
-    _finish(axes[1, 1], "Seafood exports (ARIMA)", "tonnes")
-    for ax in axes.flat:
         ax.legend(frameon=False, fontsize=8)
     fig.tight_layout()
     return fig

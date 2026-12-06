@@ -76,7 +76,7 @@ local share = locally produced food consumed / total consumption
   ```
 
 - **Productivity.** Local production divided by the farm area in use (number of farms × average farm size). Average farm size is regressed on average government funding per farm, built from a hand-compiled list of grants.
-- **Local production.** A separate regression model each for fibre, seafood and eggs. The final specifications were chosen by adjusted R² and coefficient significance.
+- **Local production.** Vegetables: a log partial-adjustment regression (log production on last year's log production, log land for fibre farms and log labour cost). It was chosen from eight specifications by rolling-origin backtest and beats the naive and damped-trend benchmarks. Land and labour are not statistically significant, so for "what it takes" the farmland lever assumes output scales with land at the forecast yield. Protein: average output per farm over the last 3 years × forecast number of farms.
 - **What actually gets eaten.** Local production minus the share that goes to waste:
 
   ```
@@ -87,26 +87,23 @@ local share = locally produced food consumed / total consumption
 
 Total consumption is imported plus locally produced food, minus exports and food waste.
 
-Each trade series is forecast with the method that fits how it behaves:
-
-| Series | Method | Why |
-|---|---|---|
-| Fibre exports | SARIMA | Clear seasonal pattern |
-| Seafood exports | ARIMA | Trend and autocorrelation, but no strong seasonality |
-| Egg exports and all imports | Stochastic growth model | Short, volatile series (only 5 years of egg exports), so ARIMA is unreliable. The model uses average past growth plus random shocks, partly anchored to a long-run linear trend. |
+Each statistically forecast series (farm counts, imports, exports, food waste, employment, veg production) uses the model with the lowest out-of-sample error in a rolling-origin backtest. The candidates are the historical mean, last value, drift, a straight-line trend, a damped trend, ARIMA, and the model originally used for that series (SARIMA, Prophet, a stochastic growth model). The chosen models are in `config.MODEL_CHOICE`.
 
 Two extra steps:
 
 - **Isolating vegetable exports.** Export data lumps vegetables and fruits together, so vegetable exports are estimated using the historical share of vegetables in combined vegetable-and-fruit imports.
 - **Food waste.** Total food waste × each category's share of waste, using 2019 shares.
 
-### 3. What would it take?
+### 3. Validation and uncertainty
 
-Beyond asking whether the targets will be met, the model solves for the values of three levers needed to reach them:
+- **Backtesting.** Rolling-origin backtests (fit on years up to an origin, forecast the next 1–3 years, move the origin forward) scored by MASE, with simple benchmarks as candidates. Several series have only 5–8 points, so their model choice rests on 2–3 forecasts.
+- **Regression tests.** In-sample diagnostics, a time-split test (train before 2016, test 2016–2023) and a rolling backtest, each compared with simple benchmarks.
+- **Monte Carlo.** 1,000 simulated futures for every forecast series give a 90% band for the final shares and the probability of reaching each target.
+- **Sensitivity.** Each scenario assumption (land, waste shares, leftover share, CPI, markup, grants, etc.) is varied one at a time.
 
-1. Percentage increase in government subsidies from 2026
-2. Percentage of land allocated to food production
-3. Sale price markup on locally produced food
+### 4. What would it take?
+
+`src/solver.py` re-runs the model to find the lever values that reach each 2035 target: one lever at a time (on the point forecast, or with 80% probability across simulations), trade-off curves between two levers, and a least-change combination that reaches both targets. The levers are farmland growth, veg yield growth, seafood output growth, egg output growth and the leftover share of local food. Government grants and the sale price markup show no measurable effect on production in the data, so they are not solvable levers.
 
 ## Repo structure
 
@@ -120,15 +117,21 @@ Beyond asking whether the targets will be met, the model solves for the values o
 ├── src/
 │   ├── config.py            # file paths and every model assumption in one place
 │   ├── data_loading.py      # reads the Excel tables, the SingStat CSV and hand-compiled series
-│   ├── forecasting.py       # shared helpers: CPI indexing, linear trend, stochastic growth model
+│   ├── forecasting.py       # helpers for assumption-driven projections (CPI indexing, fixed growth)
+│   ├── models.py            # forecasting models behind one interface (fit / forecast / simulate)
+│   ├── series.py            # the statistically forecast series, their candidate models and backtest settings
 │   ├── land.py              # total land, agricultural land, land for protein / fibre farms
-│   ├── farms.py             # farm counts and their forecasts (ARIMA, Prophet)
+│   ├── farms.py             # farm counts by type
 │   ├── costs.py             # land/rent, electricity, labour, government funding
 │   ├── prices.py            # cost and sale prices, import costs
 │   ├── production.py        # local production forecasts (veg regression, protein per farm)
-│   ├── trade.py             # food waste, imports, exports
+│   ├── trade.py             # food waste, imports, exports (from the forecast series)
 │   ├── consumption.py       # net imports, total consumption, final local share
-│   ├── evaluation.py        # metrics (MAE, RMSE, MAPE, bias, R²) and holdout backtests
+│   ├── evaluation.py        # metrics, rolling-origin backtests, model selection, regression tests
+│   ├── uncertainty.py       # Monte Carlo bands for the final shares
+│   ├── sensitivity.py       # one-at-a-time sensitivity of the scenario assumptions
+│   ├── veg_regression.py    # veg production regression specs, recursive forecasts, backtests
+│   ├── solver.py            # what it takes: lever values that reach the targets
 │   ├── plotting.py          # figures used in the notebook and saved to figures/
 │   └── pipeline.py          # runs everything end to end
 ├── figures/                 # charts produced by the summary notebook
@@ -178,7 +181,7 @@ Run all cells. The figures are saved to `figures/`.
 
 **4. Change the assumptions.** Every assumption, such as the land target, the yearly growth of the farming land share, grant growth, markup, the leftover factor and waste shares, is in `src/config.py`. Edit a value there and re-run the pipeline or the notebook.
 
-The vegetable regression coefficients were estimated in R from `veg_local_prod.csv` and are stored in `VEG_REGRESSION_COEFS` in `src/production.py`. If you re-estimate the model, update them there.
+To change which model forecasts a series, edit `config.MODEL_CHOICE`. The notebook re-runs the backtest and warns if the configured choice is no longer the best. The vegetable regression spec is `config.VEG_REGRESSION_SPEC` (specs are defined in `src/veg_regression.py`) and is re-estimated each run.
 
 ## Limitations & next steps
 

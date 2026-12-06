@@ -6,20 +6,6 @@ import pandas as pd
 from . import config
 from .forecasting import linear_trend_forecast
 
-# OLS coefficients for local vegetable production, estimated in R on veg_local_prod.csv.
-# t = years since the first year in the feature table; agri = land for fibre farms (km²);
-# labour = labour cost for veg farms ($).
-VEG_REGRESSION_COEFS = {
-    "intercept": -4.567e+05,
-    "t": -9.771e+02,
-    "agri": 3.748e+03,
-    "sqrt_labour": 1.500e+02,
-    "labour": -1.090e-02,
-    "agri_x_labour": -2.546e-04,
-    "t_x_agri": 1.699e+02,
-}
-
-
 def build_veg_features(local_prod, elec_cost, labour_cost, veg_land_cost, land_full,
                        total_funding, total_funding_rnd, price_table):
     """One row per year with veg production and its candidate drivers (exported for R)."""
@@ -33,27 +19,31 @@ def build_veg_features(local_prod, elec_cost, labour_cost, veg_land_cost, land_f
             .merge(price_table[["year", "import cost (veg)", "value (veg)"]], on="year", how="left"))
 
 
-def veg_regression_predict(features, coefs=VEG_REGRESSION_COEFS):
-    """Apply the veg production regression to every row of `features`."""
-    t = features["year"] - features["year"].min()
-    agri = features["land_fibrefarm_sqkm"].astype(float)
-    labour = features["labour cost (veg)"].astype(float)
-    return (coefs["intercept"] + coefs["t"] * t + coefs["agri"] * agri
-            + coefs["sqrt_labour"] * np.sqrt(labour) + coefs["labour"] * labour
-            + coefs["agri_x_labour"] * agri * labour + coefs["t_x_agri"] * t * agri)
-
-
-def forecast_veg_production(features, start_year=2026, coefs=VEG_REGRESSION_COEFS):
-    """Fill 'local production of veg' from start_year onwards with regression predictions."""
+def fill_veg_production(features, years, values):
+    """Put forecast veg production (tonnes) for `years` into the feature table."""
     out = features.copy()
-    mask = out["year"] >= start_year
-    out.loc[mask, "local production of veg"] = veg_regression_predict(out, coefs)[mask]
+    fc = dict(zip(years, values))
+    mask = out["year"].isin(years)
+    out.loc[mask, "local production of veg"] = out.loc[mask, "year"].map(fc).values
     return out
 
 
-def forecast_protein_production(local_prod, protein_farms, n_years=3, egg_weight=config.EGG_WEIGHT_TONNES):
+def growth_factor(years, base_year, rate):
+    """(1 + rate) ** (year − base_year), and 1 for years up to base_year."""
+    k = np.maximum(np.asarray(years) - base_year, 0)
+    return (1 + rate) ** k
+
+
+def forecast_protein_production(local_prod, protein_farms, n_years=3, egg_weight=config.EGG_WEIGHT_TONNES,
+                                seafood_farm_growth=0.0, seafood_yield_uplift=0.0, egg_output_growth=0.0):
     """Seafood and egg production (tonnes) = average output per farm over the last `n_years`
-    actual years × forecast number of farms."""
+    actual years × forecast number of farms.
+
+    Levers (yearly rates applied after the last actual year, default 0):
+        seafood_farm_growth   extra growth in the number of seafood farms
+        seafood_yield_uplift  extra growth in output per seafood farm
+        egg_output_growth     growth in total egg output (more farms or higher output per farm)
+    """
     hist = local_prod[["year", "local production of seafood", "local production of hen shell eggs"]].dropna().copy()
     hist["year"] = hist["year"].astype(int)
     hist["local production of eggs (tonnes)"] = hist["local production of hen shell eggs"] * egg_weight
@@ -68,12 +58,18 @@ def forecast_protein_production(local_prod, protein_farms, n_years=3, egg_weight
     eggs_per_farm = (recent["local production of eggs (tonnes)"] / recent["Egg Farms"]).mean()
 
     future = df["year"] > last_actual
-    df.loc[future, "local production of seafood"] = seafood_per_farm * df.loc[future, "Seafood Farms"]
-    df.loc[future, "local production of eggs (tonnes)"] = eggs_per_farm * df.loc[future, "Egg Farms"]
+    yrs = df.loc[future, "year"]
+    farms_f = df.loc[future, "Seafood Farms"] * growth_factor(yrs, last_actual, seafood_farm_growth)
+    df.loc[future, "local production of seafood"] = (seafood_per_farm * farms_f
+                                                     * growth_factor(yrs, last_actual, seafood_yield_uplift))
+    df.loc[future, "local production of eggs (tonnes)"] = (eggs_per_farm * df.loc[future, "Egg Farms"]
+                                                          * growth_factor(yrs, last_actual, egg_output_growth))
     df["local production of protein"] = df["local production of seafood"] + df["local production of eggs (tonnes)"]
     out = df[["year", "local production of seafood", "local production of eggs (tonnes)",
               "local production of protein"]]
-    out.attrs.update(seafood_per_farm=seafood_per_farm, eggs_per_farm=eggs_per_farm, last_actual_year=last_actual)
+    out.attrs.update(seafood_per_farm=seafood_per_farm, eggs_per_farm=eggs_per_farm, last_actual_year=last_actual,
+                     seafood_farm_growth=seafood_farm_growth, seafood_yield_uplift=seafood_yield_uplift,
+                     egg_output_growth=egg_output_growth)
     return out
 
 

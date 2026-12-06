@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 
 from . import config
-from .forecasting import compound_by_cpi, grow_at_rate, linear_trend_forecast, project_with_cpi
+from .forecasting import compound_by_cpi, grow_at_rate, project_with_cpi
 
 
 # ---------------------------------------------------------------- land / rent
@@ -77,32 +77,13 @@ def labour_cost_per_worker(ulc, cpi, last_obs_year=2025):
     return df
 
 
-def forecast_agri_employment_share(share, n_years=10, end_year=config.FORECAST_END):
-    """Extend '% of employment in agriculture' with its compound annual rate over the last n years."""
-    col = "agriculture % of employment"
-    last_year = int(share["year"].max())
-    sub = share[(share["year"] >= last_year - n_years) & (share["year"] <= last_year)]
-    start, end = sub[col].iloc[0], sub[col].iloc[-1]
-    rate = (end / start) ** (1 / n_years) - 1
-    years = np.arange(last_year + 1, end_year + 1)
-    values = end * (1 + rate) ** np.arange(1, len(years) + 1)
-    return pd.concat([share, pd.DataFrame({"year": years, col: values})], ignore_index=True)
+def labour_cost(ulc, share_full, employment_full, cpi, shares=config.EMPLOYMENT_SHARE):
+    """Total labour cost per category = $ per worker × workers in that category.
 
-
-def forecast_total_employment(employment, end_year=config.FORECAST_END):
-    """Linear trend forecast of total employment."""
-    years = np.arange(employment["year"].max() + 1, end_year + 1)
-    values = linear_trend_forecast(employment["year"], employment["total employment"], years)
-    fc = pd.DataFrame({"year": years, "total employment": values.astype(int)})
-    return pd.concat([employment, fc], ignore_index=True)
-
-
-def labour_cost(ulc, share, employment, cpi, shares=config.EMPLOYMENT_SHARE):
-    """Total labour cost per category = $ per worker × workers in that category."""
+    `share_full` and `employment_full` are the agriculture employment share and total
+    employment, history plus forecast (see series.py)."""
     per_worker = labour_cost_per_worker(ulc, cpi)
-    emp = (forecast_total_employment(employment)
-           .merge(forecast_agri_employment_share(share), on="year", how="outer")
-           .dropna())
+    emp = employment_full.merge(share_full, on="year", how="outer").dropna()
     emp["agriculture employment"] = emp["total employment"] * emp["agriculture % of employment"] / 100
     emp = emp[["year", "agriculture employment"]].copy()
     for cat, s in shares.items():

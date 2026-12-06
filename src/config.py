@@ -53,10 +53,69 @@ MARKUP = 0.50                             # sale price = (1 + MARKUP) × cost pr
 # ---------------------------------------------------------------- waste and consumption
 PROTEIN_WASTE_SHARE = 30.5 / 393          # 2019 shares of total food waste
 FIBRE_WASTE_SHARE = 167 / 2 / 393
-# Applied as: locally produced food consumed = AVG_LEFTOVER × local production
-# (this is how the original notebook used it).
+# Share of local production that is left over (not consumed):
+#   locally produced food consumed = (1 − AVG_LEFTOVER) × local production
 AVG_LEFTOVER = 0.4
 
 # ---------------------------------------------------------------- stochastic growth model (imports, egg exports)
 VOLATILITY_SCALE = 0.6                    # dampens the historical volatility of growth rates
 TREND_REVERSION = 0.15                    # pull towards the long-run linear trend each year
+
+# ---------------------------------------------------------------- forecasting models
+# Model used for each statistically forecast series (see src/series.py), chosen by the
+# rolling-origin backtest (lowest MASE). Re-check with evaluation.select_models() when data change.
+MODEL_CHOICE = {                                  # original notebook's model in brackets
+    "protein_farms": "Naive",                     # (ARIMA(1,0,0))
+    "fibre_farms": "Naive",                       # (Prophet) - not used in the final share
+    "food_waste": "Mean",                         # (LinearTrend)
+    "seafood_exports": "AutoARIMA(log)",          # (AutoARIMA(log))
+    "veg_fruit_exports": "AutoARIMA",             # (SARIMA(monthly))
+    "egg_imports": "LinearTrend",                 # (StochasticGrowth)
+    "seafood_imports": "Drift",                   # (StochasticGrowth)
+    "veg_imports": "Mean",                        # (StochasticGrowth)
+    "egg_exports": "Naive",                       # (StochasticGrowth)
+    "veg_production": "DampedTrend",              # (cost regression)
+    "total_employment": "Drift",                  # (LinearTrend)
+    "agri_employment_share": "CAGR(10)",          # (CAGR(10))
+}
+# Orders found by auto-ARIMA on the full monthly veg & fruit export series (fixed so that
+# backtest refits are fast).
+SARIMA_ORDER = (3, 1, 2)
+SARIMA_SEASONAL_ORDER = (1, 0, 1, 12)
+
+# ---------------------------------------------------------------- uncertainty
+N_SIMULATIONS = 1000
+
+# ---------------------------------------------------------------- veg production
+# "regression": production from the regression spec VEG_REGRESSION_SPEC (veg_regression.py)
+# "series":     production from the univariate model in MODEL_CHOICE["veg_production"]
+VEG_PRODUCTION_METHOD = "regression"
+VEG_REGRESSION_SPEC = "Log partial adjustment"   # chosen by backtest, see veg_regression.py
+VEG_REGRESSION_T0 = 1976                  # t = year − T0 (first year of the production series)
+
+
+def default_params():
+    """Scenario assumptions and decision levers (varied by sensitivity.py and solver.py)."""
+    return {
+        "land_target_2030": LAND_TARGET_2030,
+        "agri_land_pct_step": AGRI_LAND_PCT_STEP,
+        "avg_leftover": AVG_LEFTOVER,
+        "protein_waste_share": PROTEIN_WASTE_SHARE,
+        "fibre_waste_share": FIBRE_WASTE_SHARE,
+        "cpi_shift_pp": 0.0,                  # percentage points added to CPI after 2025
+        "protein_per_farm_years": 3,
+        "markup": MARKUP,
+        "grant_growth_rate": GRANT_GROWTH_RATE,
+        "veg_land_cost_change": VEG_LAND_COST_ANNUAL_CHANGE,
+        "veg_production_method": VEG_PRODUCTION_METHOD,
+        # How veg output responds to farmland that differs from the default land path:
+        #   "proportional": output scales 1:1 with land (new land at the forecast yield)
+        #   "estimated":    through the regression's land coefficient (weakly estimated)
+        "land_response": "proportional",
+        # decision levers (yearly rates from 2026; 0 = current trends)
+        "veg_labour_growth": 0.0,             # extra growth in veg farm labour input
+        "veg_yield_uplift": 0.0,              # extra growth in veg output (technology / productivity)
+        "seafood_farm_growth": 0.0,           # extra growth in the number of seafood farms
+        "seafood_yield_uplift": 0.0,          # extra growth in output per seafood farm
+        "egg_output_growth": 0.0,             # growth in total egg output
+    }

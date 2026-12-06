@@ -18,15 +18,15 @@ def net_imports(protein_imp, fibre_imp, protein_exp, fibre_exp, egg_weight=confi
 def consumption(net_imp, veg_prod, food_waste, protein_prod, avg_leftover=config.AVG_LEFTOVER):
     """Total consumption = local production + net imports − waste, and the local share (%):
 
-        local share = (avg_leftover × local production) / total consumption × 100
+        local share = ((1 − avg_leftover) × local production) / total consumption × 100
     """
     df = (net_imp[["year", "Fibre - Net Import (tonnes)", "Protein - Net Import (tonnes)"]]
           .merge(veg_prod[["year", "local production of veg"]], on="year", how="outer")
           .merge(food_waste, on="year", how="outer")
           .merge(protein_prod[["year", "local production of protein"]], on="year", how="left"))
 
-    df["Amount of Locally Produced Fibre Consumed (tonnes)"] = avg_leftover * df["local production of veg"]
-    df["Amount of Locally Produced Protein Consumed (tonnes)"] = avg_leftover * df["local production of protein"]
+    df["Amount of Locally Produced Fibre Consumed (tonnes)"] = (1 - avg_leftover) * df["local production of veg"]
+    df["Amount of Locally Produced Protein Consumed (tonnes)"] = (1 - avg_leftover) * df["local production of protein"]
     df["Fibre - Total Consumption (tonnes)"] = (df["local production of veg"] + df["Fibre - Net Import (tonnes)"]
                                                 - df["Fibre Waste (Tonnes)"])
     df["Protein - Total Consumption (tonnes)"] = (df["local production of protein"]

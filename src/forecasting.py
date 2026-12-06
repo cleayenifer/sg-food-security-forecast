@@ -1,10 +1,8 @@
-"""Reusable forecasting helpers shared by the domain modules."""
+"""Deterministic helpers for assumption-driven projections (CPI indexing, fixed growth)
+and the linear trend used for egg productivity. Statistical models live in models.py."""
 
 import numpy as np
-import pandas as pd
 from sklearn.linear_model import LinearRegression
-
-from . import config
 
 
 def compound_by_cpi(df, cols, after_year, cpi_col="cpi"):
@@ -48,34 +46,3 @@ def linear_trend_forecast(years, values, future_years):
     model = LinearRegression().fit(t, np.asarray(values))
     t_future = np.asarray(future_years) - years.min()
     return model.intercept_ + model.coef_[0] * t_future
-
-
-def stochastic_growth_forecast(years, values, end_year, rng,
-                               vol_scale=config.VOLATILITY_SCALE,
-                               reversion=config.TREND_REVERSION):
-    """Random-walk growth model for short, volatile series.
-
-    Each year: next = current × (1 + shock), shock ~ N(mean growth, vol_scale × std growth),
-    then pulled `reversion` of the way towards the historical linear trend. Floors at 0.
-    Pass a shared `np.random.RandomState` to reproduce a sequence of draws.
-    """
-    years = np.asarray(years)
-    y = np.asarray(values, dtype=float)
-    trend = np.poly1d(np.polyfit(years, y, 1))
-    growth = np.diff(y) / y[:-1]
-    growth = growth[~np.isnan(growth)]
-    mu, sigma = np.mean(growth), np.std(growth) * vol_scale
-
-    future_years = np.arange(years[-1] + 1, end_year + 1)
-    forecast, current = [], y[-1]
-    for yr in future_years:
-        next_val = current * (1 + rng.normal(mu, sigma))
-        next_val += reversion * (trend(yr) - next_val)
-        forecast.append(max(next_val, 0))
-        current = next_val
-    return future_years, np.array(forecast)
-
-
-def append_forecast(history, future_years, values, col):
-    """Stack a forecast under the historical frame."""
-    return pd.concat([history, pd.DataFrame({"year": future_years, col: values})], ignore_index=True)
