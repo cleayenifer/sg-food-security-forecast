@@ -16,6 +16,7 @@ env/
 
 # Secrets
 .env
+.env.*
 
 # OS / editors
 .DS_Store
@@ -23,6 +24,26 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Large or restricted data (keep small sample files only)
+# Data: everything under data/ is ignored except the README and folder placeholders
+data/*
+!data/README.md
+!data/raw/
 data/raw/*
 !data/raw/.gitkeep
+!data/processed/
+data/processed/*
+!data/processed/.gitkeep
+
+# Large data files anywhere in the repo
+*.csv
+*.xlsx
+*.xls
+*.parquet
+
+# Local working files kept outside the repo structure
+# (a snapshot of the original notebook is in notebooks/archive/)
+/project2.ipynb
+/project2_old.ipynb
+/final percentage
+/raw datasets/
+/preso/

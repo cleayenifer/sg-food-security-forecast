@@ -3,6 +3,15 @@
 - `raw/` holds original downloads, untouched. Large or restricted files are git-ignored, so the links below are how to get them.
 - `processed/` holds cleaned data that the notebooks produce.
 
+## Files the code expects
+
+| File | Notes |
+|---|---|
+| `raw/dataset_feeder.xlsx` | Compiled workbook. Each dataset is a named Excel table, read by `src/data_loading.py` |
+| `raw/local production.csv` | SingStat M890721 download, unedited |
+
+Running `python -m src.pipeline` writes `final_percentage.csv`, `consumption.csv` and `veg_local_prod.csv` to `processed/`.
+
 All data is publicly available.
 
 <!-- Once your files are uploaded, add the file name next to each source, e.g. `raw/land_area.csv` -->

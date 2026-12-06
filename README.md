@@ -111,14 +111,33 @@ Beyond asking whether the targets will be met, the model solves for the values o
 ## Repo structure
 
 ```
-├── data/        # raw and processed data (see data/README.md)
-├── notebooks/   # exploration and modelling, in run order
-├── src/         # reusable Python / R scripts
-├── figures/     # charts used in this README and the presentation
+├── data/
+│   ├── raw/                 # input files (git-ignored, see "Data files" below)
+│   └── processed/           # outputs written by the pipeline (git-ignored)
+├── notebooks/
+│   ├── summary.ipynb        # runs the model, shows results, plots and evaluation
+│   └── archive/             # the original all-in-one exploration notebook, for reference
+├── src/
+│   ├── config.py            # file paths and every model assumption in one place
+│   ├── data_loading.py      # reads the Excel tables, the SingStat CSV and hand-compiled series
+│   ├── forecasting.py       # shared helpers: CPI indexing, linear trend, stochastic growth model
+│   ├── land.py              # total land, agricultural land, land for protein / fibre farms
+│   ├── farms.py             # farm counts and their forecasts (ARIMA, Prophet)
+│   ├── costs.py             # land/rent, electricity, labour, government funding
+│   ├── prices.py            # cost and sale prices, import costs
+│   ├── production.py        # local production forecasts (veg regression, protein per farm)
+│   ├── trade.py             # food waste, imports, exports
+│   ├── consumption.py       # net imports, total consumption, final local share
+│   ├── evaluation.py        # metrics (MAE, RMSE, MAPE, bias, R²) and holdout backtests
+│   ├── plotting.py          # figures used in the notebook and saved to figures/
+│   └── pipeline.py          # runs everything end to end
+├── figures/                 # charts produced by the summary notebook
 └── requirements.txt
 ```
 
 ## How to run
+
+**1. Get the code and install the dependencies** (Python 3.12 recommended; a virtual environment or conda env is a good idea):
 
 ```bash
 git clone https://github.com/cleayenifer/sg-food-security-forecast.git
@@ -126,7 +145,40 @@ cd sg-food-security-forecast
 pip install -r requirements.txt
 ```
 
-Then open the notebooks in order, starting with `notebooks/01_...`.
+> `prophet` and `pmdarima` are the heaviest installs. If `pip` has trouble with them on Windows, `conda install -c conda-forge prophet pmdarima` usually works.
+
+**2. Add the data files.** Data files are not committed to the repo. Put these in `data/raw/`:
+
+| File | Contents |
+|---|---|
+| `dataset_feeder.xlsx` | Compiled workbook. Each dataset is a named Excel table (`land`, `farms`, `CPI`, `land_cost`, `elec_cost`, `ulc`, `agri_percent_employment`, `employment`, `gov_grants`, `local_prod`, `import_cost`, `exports`, `seafood_exp`) |
+| `local production.csv` | SingStat M890721 local production download, unedited |
+
+Sources for each dataset are listed in [`data/README.md`](data/README.md).
+
+**3. Run the model**, either from the command line:
+
+```bash
+python -m src.pipeline
+```
+
+This prints the yearly local share of fibre and protein and writes these files to `data/processed/`:
+
+- `final_percentage.csv`: local share (%) of fibre and protein by year
+- `consumption.csv`: the full consumption table behind those percentages
+- `veg_local_prod.csv`: the feature table used to estimate the vegetable regression in R
+
+**or** open the notebook to see the results, figures and evaluation:
+
+```bash
+jupyter notebook notebooks/summary.ipynb
+```
+
+Run all cells. The figures are saved to `figures/`.
+
+**4. Change the assumptions.** Every assumption, such as the land target, the yearly growth of the farming land share, grant growth, markup, the leftover factor and waste shares, is in `src/config.py`. Edit a value there and re-run the pipeline or the notebook.
+
+The vegetable regression coefficients were estimated in R from `veg_local_prod.csv` and are stored in `VEG_REGRESSION_COEFS` in `src/production.py`. If you re-estimate the model, update them there.
 
 ## Limitations & next steps
 

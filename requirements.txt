@@ -1,9 +1,10 @@
-# Python packages used in this project.
-# Update this list to match what your notebooks actually import.
+# Python packages used in this project (tested with Python 3.12).
 pandas
 numpy
 matplotlib
-seaborn
+openpyxl
 statsmodels
 scikit-learn
+prophet
+pmdarima
 jupyter
