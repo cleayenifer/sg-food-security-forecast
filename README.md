@@ -2,14 +2,13 @@
 
 **Forecasting Singapore's progress toward its food security targets, from "30 by 30" to the revised 2035 goals.**
 
-> This project grew out of a topic first explored in a group course project (Excel-based). This version is my own independent rebuild in Python and R, updated for the revised 2035 targets, and was presented at the Singapore Rising Scholars Conference.
+> This project grew out of a topic first explored in a group course project (Excel-based). This version is my own independent rebuild in Python and R, updated for the revised 2035 targets, and was presented at the Singapore Rising Scholars Conference 2026.
 
-<!-- Swap in your best chart here once it's in /figures -->
-<!-- ![Forecast vs target](figures/main_forecast.png) -->
+![Forecast vs target](figures/final_percentage.png)
 
 ## The question
 
-In 2019, Singapore launched **"30 by 30"**: a goal to produce 30% of its food locally by 2030. In 2025 it was replaced by two narrower targets for **2035**:
+In 2019, Singapore launched **"30 by 30"**: a goal to produce 30% of its food locally by 2030. In November 2025, it was replaced by two narrower targets for **2035**:
 
 | Category | What counts | Local share (2024) | 2035 target |
 |---|---|---|---|
@@ -27,7 +26,6 @@ On SFA's measure of local share, at current trends:
 - **Protein is on track.** The central forecast reaches **31.7%** in 2035, against the 30% target, crossing it around 2032. Across 1,000 simulated futures, about **77%** reach the target, and the middle half of outcomes lies between 30% and 34%.
 - **Fibre is a toss-up.** The central forecast reaches **22.6%**, against the 20% target, but only about **45%** of simulations reach the target. The middle half lies between 10% and 34%. Vegetable production is hard to forecast ten years out, and a simpler forecasting model puts fibre at only about 8%.
 - **Making fibre likely takes a lot.** Reaching 20% with 80% confidence needs farmland for vegetables to grow about 4.7× by 2035, or about 11.5% a year of extra yield growth, or a mix of the two. At the cost per tonne of recent farm projects, that's roughly **$1.9 billion** of investment (range $1.3–4.1 billion), against **$422 million** of government budget committed in 2014–2025. For protein, the same confidence needs only a small rise in egg output (about $8 million).
-- **The measure matters.** If local food is assumed to be wasted at the same rate as imported food, fibre reaches only 13% and protein 23% by 2035, and both targets are missed.
 
 ## Data
 
