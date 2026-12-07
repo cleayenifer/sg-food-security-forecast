@@ -2,20 +2,21 @@
 (per-farm output)."""
 
 import numpy as np
-import pandas as pd
 
 from . import config
-from .forecasting import linear_trend_forecast
 
 def build_veg_features(local_prod, elec_cost, labour_cost, veg_land_cost, land_full,
-                       price_table):
-    """One row per year with veg production and its candidate drivers."""
+                       price_table, committed_funding):
+    """One row per year with veg production and its candidate drivers. Some columns are only
+    used to test drivers that were rejected (electricity, funding, price; see veg_regression.py)."""
     return (local_prod[["year", "local production of veg"]].reset_index(drop=True)
             .merge(elec_cost[["year", "LT"]], on="year", how="outer")
             .merge(labour_cost[["year", "labour cost (veg)"]], on="year", how="left")
             .merge(veg_land_cost, on="year", how="left")
             .merge(land_full[["year", "land_fibrefarm_sqkm"]], on="year", how="left")
-            .merge(price_table[["year", "import cost (veg)", "value (veg)"]], on="year", how="left"))
+            .merge(price_table[["year", "import cost (veg)", "value (veg)"]], on="year", how="left")
+            .merge(committed_funding[["year", "total"]].rename(columns={"total": "committed funding"}),
+                   on="year", how="left"))
 
 
 def fill_veg_production(features, years, values):
@@ -70,14 +71,3 @@ def forecast_protein_production(local_prod, protein_farms, n_years=3, egg_weight
                      seafood_farm_growth=seafood_farm_growth, seafood_yield_uplift=seafood_yield_uplift,
                      egg_output_growth=egg_output_growth)
     return out
-
-
-def egg_productivity(local_prod_singstat, farm_sizes_ha=config.EGG_FARM_SIZES_HA, end_year=config.FORECAST_END):
-    """Eggs produced per hectare of egg farm (million pcs/ha), with a linear trend forecast."""
-    col = "Eggs Productivity (million pcs per ha)"
-    df = local_prod_singstat[["year", "Local Production Of Hen Shell Eggs (Million Pieces)"]].copy()
-    df[col] = df["Local Production Of Hen Shell Eggs (Million Pieces)"] / sum(farm_sizes_ha.values())
-    df = df.dropna(thresh=2)
-    years = np.arange(2025, end_year + 1)
-    values = linear_trend_forecast(df["year"].astype(int), df[col].astype(float), years)
-    return pd.concat([df, pd.DataFrame({"year": years, col: values})], ignore_index=True)

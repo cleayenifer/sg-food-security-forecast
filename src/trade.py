@@ -1,7 +1,6 @@
 """Food waste, imports and exports: turning the forecast series into the quantities used in
 the consumption calculation. The series themselves are forecast in pipeline.py."""
 
-import pandas as pd
 
 from . import config
 

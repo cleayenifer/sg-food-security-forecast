@@ -1,7 +1,6 @@
 """Number of protein and fibre farms. The counts themselves are forecast in pipeline.py with
 the model chosen for each series (see series.py and models.py)."""
 
-import pandas as pd
 
 from . import config
 
@@ -25,7 +24,3 @@ def split_protein_farms(protein_full, egg_farms=config.EGG_FARMS):
     out["Seafood Farms"] = out["Number of Protein Farms"] - egg_farms
     out["Egg Farms"] = egg_farms
     return out.reset_index(drop=True)
-
-
-def fibre_farms_frame(fibre_full):
-    return fibre_full.rename(columns={"value": "Number of Fibre Farms"})[["year", "Number of Fibre Farms"]]

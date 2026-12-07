@@ -46,8 +46,3 @@ def split_farm_land(land_full, farms):
     return out
 
 
-def build_land(land, farms):
-    """Full land pipeline: land area forecast → agricultural share → split by farm type."""
-    land_full = forecast_land_area(land)
-    land_full = forecast_agri_land_share(land_full)
-    return split_farm_land(land_full, farms)

@@ -2,10 +2,9 @@
 
 **Forecasting Singapore's progress toward its food security targets, from "30 by 30" to the revised 2035 goals.**
 
-> This project grew out of a topic first explored in a group course project (Excel-based). This version is my own independent rebuild in Python and R, updated for the revised 2035 targets, and was presented at the Singapore Rising Scholars Conference.
+> This project grew out of a topic first explored in a group course project (Excel-based). This version is my own independent rebuild in Python, updated for the revised 2035 targets, and was presented at the Singapore Rising Scholars Conference.
 
-<!-- Swap in your best chart here once it's in /figures -->
-<!-- ![Forecast vs target](figures/main_forecast.png) -->
+![Local share of fibre and protein vs the 2035 targets](figures/final_percentage.png)
 
 ## The question
 
@@ -66,26 +65,19 @@ This is SFA's measure: all local production counts as consumed, and the model re
 
 ### 1. Supply: how much can local farms produce?
 
-- **Farmland.** Total land area is forecast with ARIMA, then multiplied by the share of land set aside for farming. That share grows at a fixed annual rate, which is one of the levers the model can adjust.
+- **Farmland.** Total land area follows a straight line to the government's 2030 land-area target, then continues at the same slope. It is multiplied by the share of land set aside for farming, which grows at a fixed annual rate (one of the levers the model can adjust), and split between protein and fibre farms.
 
   ```
   agricultural land = total land area × % of land for farming
   ```
 
-- **Revenue per hectare.** Sale price × productivity. The sale price is the cost price plus a 50% markup, adjusted for inflation.
-
-  ```
-  revenue per ha = sale price × productivity (tonnes/ha)
-  ```
-
-- **Productivity.** Local production divided by the farm area in use (number of farms × average farm size).
-- **Local production.** Vegetables: a log partial-adjustment regression (log production on last year's log production, log land for fibre farms and log labour cost). It was chosen from eight specifications by rolling-origin backtest and beats the naive and damped-trend benchmarks. Land and labour are not statistically significant, so for "what it takes" the farmland lever assumes output scales with land at the forecast yield. Protein: average output per farm over the last 3 years × forecast number of farms.
+- **Local production.** Vegetables: a log partial-adjustment regression (log production on last year's log production, log land for fibre farms and log labour cost). It was chosen from seven specifications by rolling-origin backtest and beats the naive and damped-trend benchmarks. Land and labour are not statistically significant, so for "what it takes" the farmland lever assumes output scales with land at the forecast yield. Other drivers were tested by adding them to this model and excluded: the electricity tariff and committed government funding are not significant, and the local veg price is significant only because price = value ÷ volume moves mechanically with volume. Veg land cost (6 observed years) and the sale price markup (an assumption with no data) could not be tested. Protein: average output per farm over the last 3 years × forecast number of farms.
 
 ### 2. Demand: how much does Singapore consume?
 
 Total consumption is imported plus locally produced food, minus exports and food waste.
 
-Each statistically forecast series (farm counts, imports, exports, food waste, employment, veg production) uses the model with the lowest out-of-sample error in a rolling-origin backtest. The candidates are the historical mean, last value, drift, a straight-line trend, a damped trend, ARIMA, and the model originally used for that series (SARIMA, Prophet, a stochastic growth model). The chosen models are in `config.MODEL_CHOICE`.
+Each statistically forecast series (farm counts, imports, exports, food waste, employment, veg production) uses the model with the lowest out-of-sample error in a rolling-origin backtest. The candidates are the historical mean, last value, drift, a straight-line trend, a damped trend, ARIMA, and the model originally used for that series (SARIMA, auto-ARIMA, a stochastic growth model). Prophet, originally used for the fibre farm count, lost its backtest and was dropped. The chosen models are in `config.MODEL_CHOICE`.
 
 Two extra steps:
 
@@ -97,15 +89,15 @@ Two extra steps:
 - **Backtesting.** Rolling-origin backtests (fit on years up to an origin, forecast the next 1–3 years, move the origin forward) scored by MASE, with simple benchmarks as candidates. Several series have only 5–8 points, so their model choice rests on 2–3 forecasts.
 - **Regression tests.** Each candidate vegetable regression is backtested on the same rolling origins (2005–2022, 1–3 years ahead) against naive and damped-trend benchmarks, with coefficients, p-values and residual autocorrelation reported.
 - **Monte Carlo.** 1,000 simulated futures for every forecast series give the probability of reaching each target, the middle 50% of outcomes (shown on the headline chart) and the 90% range (in the tables). The fibre upper tail is not realistic, because the model has no capacity limit on vegetable production.
-- **Sensitivity.** Each scenario assumption (land, waste shares, CPI, markup, etc.) is varied one at a time.
+- **Sensitivity.** Each scenario assumption (land, waste shares, CPI, labour cost growth, etc.) is varied one at a time.
 
 ### 4. What would it take?
 
-`src/solver.py` re-runs the model to find the lever values that reach each 2035 target: one lever at a time, on the central forecast or with 80% probability across simulations, and trade-off curves between two levers. On SFA's measure both central forecasts already reach the targets, so the useful question is what it takes to reach them with 80% confidence. The levers are farmland growth, veg yield growth, seafood output growth and egg output growth. The sale price markup does not feed into production, so it is not a lever.
+`src/solver.py` re-runs the model to find the lever values that reach each 2035 target: one lever at a time, on the central forecast or with 80% probability across simulations, and trade-off curves between two levers. On SFA's measure both central forecasts already reach the targets, so the useful question is what it takes to reach them with 80% confidence. The levers are farmland growth, veg yield growth, seafood output growth and egg output growth.
 
 **Investment needed.** The extra 2035 production each target needs is multiplied by the investment per tonne of new annual capacity, taken from real farm projects (sheet `funding`: three vegetable farms and two egg farms, in 2025 dollars). The low, median and high project give a range. These are total project costs, not government funding alone.
 
-Government funding is not a model input. The compiled grants (committed budgets spread over each programme's dates) are shown for context only, alongside the results.
+Government funding is not a model input (it was tested in the regression and showed no significant effect). The compiled grants (committed budgets spread over each programme's dates) are shown for context only, alongside the results.
 
 ## Repo structure
 
@@ -119,21 +111,21 @@ Government funding is not a model input. The compiled grants (committed budgets 
 ├── src/
 │   ├── config.py            # file paths and every model assumption in one place
 │   ├── data_loading.py      # reads the Excel tables, the SingStat CSV and hand-compiled series
-│   ├── forecasting.py       # helpers for assumption-driven projections (CPI indexing, fixed growth)
+│   ├── forecasting.py       # helpers for assumption-driven projections (CPI indexing)
 │   ├── models.py            # forecasting models behind one interface (fit / forecast / simulate)
 │   ├── series.py            # the statistically forecast series, their candidate models and backtest settings
 │   ├── land.py              # total land, agricultural land, land for protein / fibre farms
 │   ├── farms.py             # farm counts by type
-│   ├── costs.py             # land/rent, electricity, labour; committed funding (context only)
-│   ├── prices.py            # cost and sale prices, import costs
-│   ├── production.py        # local production forecasts (veg regression, protein per farm)
+│   ├── costs.py             # land, electricity and labour costs; investment per tonne; committed funding (context)
+│   ├── prices.py            # import costs and value of local production
+│   ├── production.py        # veg feature table, protein output per farm
 │   ├── trade.py             # food waste, imports, exports (from the forecast series)
 │   ├── consumption.py       # net imports, total consumption, final local share
-│   ├── evaluation.py        # metrics, rolling-origin backtests, model selection, regression tests
+│   ├── evaluation.py        # metrics, rolling-origin backtests, model selection
 │   ├── uncertainty.py       # Monte Carlo bands for the final shares
 │   ├── sensitivity.py       # one-at-a-time sensitivity of the scenario assumptions
 │   ├── veg_regression.py    # veg production regression specs, recursive forecasts, backtests
-│   ├── solver.py            # what it takes: lever values that reach the targets
+│   ├── solver.py            # what it takes: lever values and investment needed to reach the targets
 │   ├── plotting.py          # figures used in the notebook and saved to figures/
 │   └── pipeline.py          # runs everything end to end
 ├── figures/                 # charts produced by the summary notebook
@@ -150,13 +142,13 @@ cd sg-food-security-forecast
 pip install -r requirements.txt
 ```
 
-> `prophet` and `pmdarima` are the heaviest installs. If `pip` has trouble with them on Windows, `conda install -c conda-forge prophet pmdarima` usually works.
+> `pmdarima` is the heaviest install. If `pip` has trouble with it on Windows, `conda install -c conda-forge pmdarima` usually works.
 
 **2. Add the data files.** Data files are not committed to the repo. Put these in `data/raw/`:
 
 | File | Contents |
 |---|---|
-| `dataset_feeder.xlsx` | Compiled workbook. Each dataset is a named Excel table (`land`, `farms`, `CPI`, `land_cost`, `elec_cost`, `ulc`, `agri_percent_employment`, `employment`, `gov_grants`, `local_prod`, `import_cost`, `exports`, `seafood_exp`) |
+| `dataset_feeder.xlsx` | Compiled workbook. Most datasets are named Excel tables (`land`, `farms`, `cpi`, `land_cost`, `elec_cost`, `ulc`, `agri_percent_employment`, `employment`, `gov_grants`, `local_prod`, `import_cost`, `exports`, `seafood_exp`); the farm investment benchmarks are on the `funding` sheet |
 | `local production.csv` | SingStat M890721 local production download, unedited |
 
 Sources for each dataset are listed in [`data/README.md`](data/README.md).
@@ -181,7 +173,7 @@ jupyter notebook notebooks/summary.ipynb
 
 Run all cells. The figures are saved to `figures/`.
 
-**4. Change the assumptions.** Every assumption, such as the land target, the yearly growth of the farming land share, markup, the share measure (`SHARE_BASIS`) and waste shares, is in `src/config.py`. Edit a value there and re-run the pipeline or the notebook.
+**4. Change the assumptions.** Every assumption, such as the land target, the yearly growth of the farming land share, the share measure (`SHARE_BASIS`) and waste shares, is in `src/config.py`. Edit a value there and re-run the pipeline or the notebook.
 
 To change which model forecasts a series, edit `config.MODEL_CHOICE`. The notebook re-runs the backtest and warns if the configured choice is no longer the best. The vegetable regression spec is `config.VEG_REGRESSION_SPEC` (specs are defined in `src/veg_regression.py`) and is re-estimated each run.
 
@@ -191,14 +183,14 @@ To change which model forecasts a series, edit `config.MODEL_CHOICE`. The notebo
 
 - **Fibre categories aren't split out.** Official statistics report vegetables as one combined category (fresh and chilled) and don't separate leafy vegetables, fruited vegetables, bean sprouts and mushrooms. The model assumes this category covers all four.
 - **Seafood forms are lumped together.** The targets don't say whether chilled seafood counts, but production data combines live and chilled, so both are included.
-- **Short time series.** *Singapore Food Statistics* only covers 2021–2024, farm counts only go back to 2019, and egg exports have just 5 data points.
+- **Short time series.** *Singapore Food Statistics* only covers 2021–2024, farm counts only go back to 2019, and egg exports have just 6 data points.
 - **Fixed waste shares.** Each category's share of food waste is held at its 2019 level.
 
 **Next steps**
 
-- Refine the regression coefficients and parameter estimates
-- Run full data validation and sensitivity analysis on the key assumptions
-- Test how results change under different land and pricing scenarios
+- Add a capacity limit to vegetable production, so the upper end of the fibre range stays realistic
+- Collect more farm investment benchmarks, and the share of project costs typically covered by government grants
+- Re-estimate the vegetable regression as more years of farmland data are published (land and labour effects are not yet statistically significant)
 
 ---
 

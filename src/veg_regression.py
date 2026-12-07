@@ -13,6 +13,12 @@ Columns available to the formulas (one row per year):
     lyield          log yield per km² (ly − lagri); lyield_l1 = last year's
     t               years since config.VEG_REGRESSION_T0
     lprice          log price of local veg ($/t = value / volume, 2014–2024)
+    lelec           log low-tension electricity tariff (2005 onwards)
+    lfund           log committed government budget for agri-food (2014 onwards)
+
+Specs marked as driver tests add one candidate driver to the selected spec. They are kept to
+show the driver was tested; none is significant or forecasts better, so none is in the final
+model. Land cost could not be tested: only 6 observed years (2018–2023, from a few tenders).
 """
 
 import re
@@ -38,6 +44,7 @@ class VegSpec:
     target: str                  # "y", "ly", "dly" or "lyield"
     start: int = 1991            # first year of the estimation sample
     description: str = ""
+    driver_test: bool = False    # adds one candidate driver, to test it; not a final-model candidate
 
 
 SPECS = {s.name: s for s in [
@@ -53,8 +60,12 @@ SPECS = {s.name: s for s in [
             description="Production = land × yield; yield follows its own history (land elasticity fixed at 1)"),
     VegSpec("Yield AR(1) + labour", "lyield ~ lyield_l1 + llab", "lyield",
             description="Yield model with labour affecting yield"),
-    VegSpec("Log partial adjustment + price", "ly ~ ly_l1 + lprice", "ly", start=2014,
-            description="Adds the local veg price (data 2014–2024 only)"),
+    VegSpec("Log partial adjustment + price", "ly ~ ly_l1 + lprice", "ly", start=2014, driver_test=True,
+            description="Tests the local veg price (data 2014–2024 only)"),
+    VegSpec("Log partial adjustment + electricity", "ly ~ ly_l1 + lagri + llab + lelec", "ly", driver_test=True,
+            description="Tests the electricity tariff (data from 2005)"),
+    VegSpec("Log partial adjustment + funding", "ly ~ ly_l1 + lagri + lfund", "ly", start=2014, driver_test=True,
+            description="Tests committed government funding (data from 2014 only)"),
 ]}
 
 
@@ -66,6 +77,8 @@ def prepare(features):
                       "agri": features["land_fibrefarm_sqkm"].astype(float).values,
                       "labour": features["labour cost (veg)"].astype(float).values})
     d["t"] = d["year"] - config.VEG_REGRESSION_T0
+    d["lelec"] = np.log(features["LT"].astype(float).values)
+    d["lfund"] = np.log(features["committed funding"].astype(float).values)
     with np.errstate(divide="ignore", invalid="ignore"):
         d["lprice"] = np.log(features["value (veg)"].astype(float).values / d["y"].values)
     d = d.sort_values("year").reset_index(drop=True)
@@ -207,6 +220,8 @@ def coefficient_table(data, train_end=2023, specs=None):
 
 
 def select_spec(summary, min_origins=10):
-    """Lowest-MASE regression spec among those backtested on at least `min_origins` origins."""
-    regs = summary[summary.index.isin(SPECS) & (summary["origins"] >= min_origins)]
+    """Lowest-MASE regression spec among those backtested on at least `min_origins` origins
+    (driver tests are judged on significance and are not final-model candidates)."""
+    candidates = [n for n, s in SPECS.items() if not s.driver_test]
+    regs = summary[summary.index.isin(candidates) & (summary["origins"] >= min_origins)]
     return regs["MASE"].idxmin()

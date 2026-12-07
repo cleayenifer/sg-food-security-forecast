@@ -90,12 +90,9 @@ def assemble(inputs, forecasts, params=None):
     ref = land.forecast_agri_land_share(land.forecast_land_area(inputs["land"]))   # default land path
     r["land_reference"] = land.split_farm_land(ref, inputs["farms"])
     r["protein_farms"] = farms.split_protein_farms(forecasts["protein_farms"]["frame"])
-    r["fibre_farms"] = farms.fibre_farms_frame(forecasts["fibre_farms"]["frame"])
 
     # costs
     r["veg_land_cost"] = costs.veg_land_cost(inputs["tenders"], annual_change=p["veg_land_cost_change"])
-    r["seafood_land_cost"] = costs.seafood_land_cost(inputs["tenders"])
-    r["egg_land_cost"] = costs.egg_land_cost(r["veg_land_cost"], cpi)
     r["elec_cost"] = costs.electricity_cost(inputs["tariffs"], cpi)
     r["employment"] = _frame(forecasts, "total_employment", "total employment")
     r["agri_share"] = _frame(forecasts, "agri_employment_share", "agriculture % of employment")
@@ -107,14 +104,13 @@ def assemble(inputs, forecasts, params=None):
 
     # prices
     local_prod = inputs["local_prod"]
-    r["sale_price"] = prices.sale_prices(local_prod, cpi, markup=p["markup"])
     r["import_cost"] = prices.import_costs_annual(inputs["import_cost"], cpi)
     r["price_table"] = prices.price_table(r["import_cost"], local_prod)
 
     # local production
     r["veg_features"] = production.build_veg_features(
         local_prod, r["elec_cost"], r["labour_cost"], r["veg_land_cost"], r["land"],
-        r["price_table"])
+        r["price_table"], r["committed_funding"])
     r["veg_train_end"] = min(2025, land.last_observed_agri_year(inputs["land"]))
     r["veg_method"] = p["veg_production_method"]
     r["veg_years"] = list(range(2026, config.FORECAST_END + 1))
@@ -145,7 +141,6 @@ def assemble(inputs, forecasts, params=None):
         local_prod, r["protein_farms"], n_years=p["protein_per_farm_years"],
         seafood_farm_growth=p["seafood_farm_growth"], seafood_yield_uplift=p["seafood_yield_uplift"],
         egg_output_growth=p["egg_output_growth"])
-    r["egg_productivity"] = production.egg_productivity(inputs["local_prod_singstat"])
 
     # demand side: waste and trade
     r["food_waste"] = trade.split_food_waste(forecasts["food_waste"]["frame"],

@@ -13,19 +13,11 @@ comparable across series; < 1 means better than the naive one-step benchmark.
 import numpy as np
 import pandas as pd
 
-from . import config
 from .models import make_model
 from .series import SERIES, history
 
 
 # ---------------------------------------------------------------- metrics
-def mae(y_true, y_pred):
-    return float(np.mean(np.abs(np.asarray(y_true, float) - np.asarray(y_pred, float))))
-
-
-def rmse(y_true, y_pred):
-    return float(np.sqrt(np.mean((np.asarray(y_true, float) - np.asarray(y_pred, float)) ** 2)))
-
 
 def mape(y_true, y_pred):
     """Mean absolute percentage error, in %. Ignores points where the actual value is 0."""
@@ -34,25 +26,9 @@ def mape(y_true, y_pred):
     return float(np.mean(np.abs((y_true[nz] - y_pred[nz]) / y_true[nz])) * 100)
 
 
-def bias(y_true, y_pred):
-    """Mean error (forecast − actual). Positive means the model over-predicts."""
-    return float(np.mean(np.asarray(y_pred, float) - np.asarray(y_true, float)))
-
-
-def r2(y_true, y_pred):
-    y_true, y_pred = np.asarray(y_true, float), np.asarray(y_pred, float)
-    ss_tot = np.sum((y_true - y_true.mean()) ** 2)
-    return float(1 - np.sum((y_true - y_pred) ** 2) / ss_tot) if ss_tot else float("nan")
-
-
 def mase_scale(y):
     """In-sample MAE of the one-step naive forecast (the MASE denominator)."""
     return float(np.mean(np.abs(np.diff(np.asarray(y, float)))))
-
-
-def regression_metrics(y_true, y_pred):
-    return {"n": len(y_true), "MAE": mae(y_true, y_pred), "RMSE": rmse(y_true, y_pred),
-            "MAPE (%)": mape(y_true, y_pred), "Bias": bias(y_true, y_pred), "R2": r2(y_true, y_pred)}
 
 
 # ---------------------------------------------------------------- rolling-origin backtest

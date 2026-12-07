@@ -3,8 +3,7 @@ pandas
 numpy
 matplotlib
 openpyxl
+scipy
 statsmodels
-scikit-learn
-prophet
 pmdarima
 jupyter

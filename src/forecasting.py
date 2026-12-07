@@ -1,8 +1,7 @@
-"""Deterministic helpers for assumption-driven projections (CPI indexing, fixed growth)
-and the linear trend used for egg productivity. Statistical models live in models.py."""
+"""Deterministic helpers for assumption-driven projections (CPI indexing). Statistical
+models live in models.py."""
 
 import numpy as np
-from sklearn.linear_model import LinearRegression
 
 
 def compound_by_cpi(df, cols, after_year, cpi_col="cpi"):
@@ -27,22 +26,3 @@ def project_with_cpi(base_values, years, cpi):
         values = values * (1 + rate)
         out.append(values)
     return out
-
-
-def grow_at_rate(df, col, base_year, rate):
-    """For years after base_year, compound the base_year value at a fixed annual rate."""
-    out = df.copy()
-    value = out.loc[out["year"] == base_year, col].values[0]
-    for idx in out.index[out["year"] > base_year]:
-        value = value * (1 + rate)
-        out.loc[idx, col] = value
-    return out
-
-
-def linear_trend_forecast(years, values, future_years):
-    """Fit value = a + b·t (t = years since the first year) and predict future years."""
-    years = np.asarray(years)
-    t = (years - years.min()).reshape(-1, 1)
-    model = LinearRegression().fit(t, np.asarray(values))
-    t_future = np.asarray(future_years) - years.min()
-    return model.intercept_ + model.coef_[0] * t_future

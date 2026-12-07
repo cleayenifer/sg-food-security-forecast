@@ -57,9 +57,10 @@ SERIES = {s.name: s for s in [
                original="ARIMA(1,0,0)", integer=True,
                notes="7 yearly points (2019–2025): only 3 one-step backtest forecasts"),
     SeriesSpec("fibre_farms", "Fibre farms", "farms", _farms("fibre farms"),
-               SHORT_SERIES_MODELS + ["Prophet", "ARIMA(1,1,0)"], min_train=4, horizon=1,
+               SHORT_SERIES_MODELS + ["ARIMA(1,1,0)"], min_train=4, horizon=1,
                original="Prophet", integer=True, used_in_final=False,
-               notes="Only used to show farms vs production; does not feed the final share"),
+               notes="Does not feed the final share. Originally Prophet, which lost the backtest "
+                     "(MASE 1.98 vs 0.70 for Naive) and was removed with its dependency"),
     SeriesSpec("food_waste", "Total food waste", "tonnes", _cols("food_waste_hist", "Total Food Waste (Tonnes)"),
                SHORT_SERIES_MODELS, min_train=5, horizon=1, original="LinearTrend"),
     SeriesSpec("seafood_exports", "Seafood exports", "tonnes", _cols("seafood_exports_hist", "Seafood Export Volume"),

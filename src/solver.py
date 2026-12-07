@@ -1,16 +1,14 @@
 """What would it take? Solve for the decision levers that reach the 2035 targets.
 
-Two questions, answered for fibre and protein separately:
+Answered for fibre and protein separately:
 
 1. Single lever: how far must one lever move, everything else at default, for the 2035
    share to reach the target? (Root finding on the point forecast; optionally on a Monte
    Carlo percentile, e.g. "reach the target with 80% probability".)
 2. Trade-off: for each value of one lever, how much of another is needed (a curve of
    combinations that just reach the target).
-3. Combination: the smallest combined change across several levers that reaches the
-   target(s), where "smallest" = sum of squared changes, each measured in units of the
-   lever's `scale`. The answer depends on those scales, which are a judgement: treat it
-   as one illustrative combination, and use the trade-off curves for the full picture.
+3. Investment: the extra 2035 capacity needed × investment per tonne of capacity from
+   real farm projects.
 
 Only levers that reach the final share through the model can be solved for. The sale
 price markup does not feed into production, so it is not a lever here.
@@ -20,7 +18,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from scipy.optimize import brentq, minimize
+from scipy.optimize import brentq
 
 from . import config, costs, uncertainty
 from .pipeline import assemble
@@ -32,19 +30,18 @@ class Lever:
     label: str
     lo: float           # search bounds
     hi: float
-    scale: float        # "one unit of effort" for the combined solve
     unit: str = ""
 
 
 FIBRE_LEVERS = [
-    Lever("agri_land_pct_step", "Farmland: growth in farming share of land", 0.0, 1.0, 0.05, "pp/yr"),
-    Lever("veg_yield_uplift", "Veg output per hectare: extra growth", 0.0, 0.30, 0.01, "/yr"),
+    Lever("agri_land_pct_step", "Farmland: growth in farming share of land", 0.0, 1.0, "pp/yr"),
+    Lever("veg_yield_uplift", "Veg output per hectare: extra growth", 0.0, 0.30, "/yr"),
 ]
 PROTEIN_LEVERS = [
     # more seafood farms and more output per farm act identically in the model (both scale
     # seafood output), so one lever covers both
-    Lever("seafood_farm_growth", "Seafood output: extra growth (farms or output per farm)", 0.0, 0.60, 0.01, "/yr"),
-    Lever("egg_output_growth", "Egg output: growth", 0.0, 0.30, 0.01, "/yr"),
+    Lever("seafood_farm_growth", "Seafood output: extra growth (farms or output per farm)", 0.0, 0.60, "/yr"),
+    Lever("egg_output_growth", "Egg output: growth", 0.0, 0.30, "/yr"),
 ]
 TARGETS = {"fibre": ("Final Percentage", config.TARGET_FIBRE_PCT),
            "protein": ("Final Percentage - Protein", config.TARGET_PROTEIN_PCT)}
@@ -71,11 +68,6 @@ class Solver:
         years, fib, pro = uncertainty.simulate_final_shares(r, n=n, seed=config.RANDOM_SEED)
         j = int(np.where(years == self.year)[0][0])
         return float(np.percentile((fib if which == "fibre" else pro)[:, j], q))
-
-    def probability(self, which, overrides=None, n=1000):
-        r = self.run(overrides)
-        years, fib, pro = uncertainty.simulate_final_shares(r, n=n, seed=config.RANDOM_SEED)
-        return uncertainty.target_probability(years, fib, pro, self.year)[which]
 
     # ------------------------------------------------------------ single lever
     def solve_single(self, which, lever, confidence=None):
@@ -121,34 +113,6 @@ class Solver:
             sub.params = {**self.params, lever_x.key: x}
             rows.append({lever_x.key: x, lever_y.key: sub.solve_single(which, lever_y, confidence)["value"]})
         return pd.DataFrame(rows)
-
-    # ------------------------------------------------------------ combination
-    def solve_combined(self, which, levers=None):
-        """Least-effort combination of levers on the point forecast. `which` is "fibre",
-        "protein" or "both" (both targets at once)."""
-        if levers is None:
-            levers = {"fibre": FIBRE_LEVERS, "protein": PROTEIN_LEVERS,
-                      "both": FIBRE_LEVERS + PROTEIN_LEVERS}[which]
-        goals = ["fibre", "protein"] if which == "both" else [which]
-        x0 = np.array([self.params[lv.key] for lv in levers], dtype=float)
-        scales = np.array([lv.scale for lv in levers])
-        bounds = [(lv.lo, lv.hi) for lv in levers]
-        to_params = lambda x: {lv.key: float(v) for lv, v in zip(levers, x)}
-        cons = [{"type": "ineq", "fun": (lambda x, g=g: self.share(g, to_params(x)) - TARGETS[g][1])} for g in goals]
-        if all(c["fun"](x0) >= 0 for c in cons):
-            x = x0
-        else:
-            best = np.array([b[1] for b in bounds])
-            res = minimize(lambda x: np.sum(((x - x0) / scales) ** 2), x0 + 0.5 * (best - x0), method="SLSQP",
-                           bounds=bounds, constraints=cons, options={"maxiter": 200, "ftol": 1e-6})
-            x = res.x
-        shares = {g: self.share(g, to_params(x)) for g in goals}
-        table = pd.DataFrame({"lever": [lv.label for lv in levers], "unit": [lv.unit for lv in levers],
-                              "effort unit": scales, "default": x0, "combined solution": x})
-        table.attrs.update(shares=shares, feasible=all(shares[g] >= TARGETS[g][1] - 1e-3 for g in goals),
-                           params=to_params(x))
-        return table
-
 
 def describe_farmland(solver, step):
     """Translate a farmland growth rate into land for fibre farms and farming share in 2035."""

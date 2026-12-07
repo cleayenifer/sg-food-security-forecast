@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 
 from . import config
-from .forecasting import compound_by_cpi, project_with_cpi
+from .forecasting import compound_by_cpi
 
 
 # ---------------------------------------------------------------- land / rent
@@ -27,29 +27,6 @@ def veg_land_cost(tenders, base=config.VEG_LAND_COST_BASE_2025,
     out = pd.concat([hist, fc], ignore_index=True)
     out[col] = out[col] * config.LAND_COST_SCALE
     return out
-
-
-def seafood_land_cost(tenders, base=config.SEAFOOD_LAND_COST_BASE_2025,
-                      value_2018=config.SEAFOOD_LAND_COST_2018, end_year=config.FORECAST_END):
-    """Fish farm land cost ($/ha) from fixed-price tenders, extended with the 2018–2025 trend."""
-    col = "land cost (seafood)"
-    mask = ((tenders["permitted farm type"] == "Food Fish Farming")
-            & (tenders["type of tender"] == "Fixed Price Tender"))
-    hist = _yearly_tender_price(tenders, mask, col)
-    annual_change = (base - value_2018) / (2025 - 2018)
-    years = list(range(2026, end_year + 1))
-    fc = pd.DataFrame({"year": years, col: [base + annual_change * (y - 2025) for y in years]})
-    out = pd.concat([hist, fc], ignore_index=True)
-    out[col] = out[col] * config.LAND_COST_SCALE
-    return out
-
-
-def egg_land_cost(veg_cost, cpi, base=config.EGG_LAND_COST_BASE, end_year=config.FORECAST_END):
-    """Placeholder until egg farm land data is available: veg land cost history, plus a
-    CPI-indexed egg land cost from 2025 (same construction as the original notebook)."""
-    years = list(range(2025, end_year + 1))
-    values = [float(v) for v in project_with_cpi(base, years, cpi)]
-    return pd.concat([veg_cost, pd.DataFrame({"year": years, "land cost (egg)": values})], ignore_index=True)
 
 
 # ---------------------------------------------------------------- electricity

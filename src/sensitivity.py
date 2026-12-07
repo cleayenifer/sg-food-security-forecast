@@ -19,8 +19,6 @@ RANGES = [
     ("Farming share of land, growth (pp/yr)", "agri_land_pct_step", 0.0, 0.10),
     ("Veg farm labour, extra growth (%/yr)", "veg_labour_growth", -0.02, 0.02),
     ("CPI after 2025 (pp shift)", "cpi_shift_pp", -1.0, 1.0),
-    ("Sale price markup", "markup", 0.3, 0.7),
-    ("Veg land cost change ($/m² per yr)", "veg_land_cost_change", -1.0, 0.0),
 ]
 
 

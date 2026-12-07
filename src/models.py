@@ -9,12 +9,10 @@ Every model has:
 `make_model(name)` builds a model from its name (the names used in config.MODEL_CHOICE).
 """
 
-import logging
 import warnings
 from contextlib import contextmanager
 
 import numpy as np
-import pandas as pd
 
 from . import config
 
@@ -237,32 +235,6 @@ class AutoARIMA(Model):
         return self._back(_sm_simulate(self.res.arima_res_, h, n, rng))
 
 
-class ProphetModel(Model):
-    """Prophet trend (no seasonality). Simulated as independent normal noise around the
-    forecast, with the spread taken from Prophet's 80% interval."""
-    name = "Prophet"
-    min_obs = 3
-
-    def _fit(self):
-        from prophet import Prophet
-        logging.getLogger("cmdstanpy").setLevel(logging.WARNING)
-        logging.getLogger("prophet").setLevel(logging.WARNING)
-        self.m = Prophet(yearly_seasonality=False, weekly_seasonality=False, daily_seasonality=False)
-        self.m.fit(pd.DataFrame({"ds": pd.to_datetime(self.years.astype(str), format="%Y"), "y": self.y}))
-
-    def _predict(self, h):
-        years = self.years[-1] + np.arange(1, h + 1)
-        return self.m.predict(pd.DataFrame({"ds": pd.to_datetime(years.astype(str), format="%Y")}))
-
-    def forecast(self, h):
-        return self._predict(h)["yhat"].values
-
-    def simulate(self, h, n, rng):
-        p = self._predict(h)
-        sigma = (p["yhat_upper"] - p["yhat_lower"]).values / (2 * 1.2816)
-        return p["yhat"].values + rng.normal(0, 1, (n, h)) * sigma
-
-
 class MonthlySARIMA(Model):
     """Seasonal ARIMA fitted on the monthly series, with forecasts summed to calendar years.
 
@@ -311,7 +283,7 @@ LONG_SERIES_MODELS = SHORT_SERIES_MODELS + ["DampedTrend", "AutoARIMA"]
 def make_model(name, monthly=None):
     """Build a model from its name, e.g. 'Drift', 'ARIMA(1,0,0)', 'CAGR(10)', 'AutoARIMA(log)'."""
     simple = {"Mean": Mean, "Naive": Naive, "Drift": Drift, "LinearTrend": LinearTrend, "DampedTrend": DampedTrend,
-              "StochasticGrowth": StochasticGrowth, "Prophet": ProphetModel, "AutoARIMA": AutoARIMA}
+              "StochasticGrowth": StochasticGrowth, "AutoARIMA": AutoARIMA}
     if name in simple:
         return simple[name]()
     if name == "AutoARIMA(log)":

@@ -34,14 +34,10 @@ EGG_WEIGHT_TONNES = 0.000065      # tonnes per hen shell egg (65 g)
 
 # ---------------------------------------------------------------- farms
 EGG_FARMS = 3                     # number of egg farms, held constant
-EGG_FARM_SIZES_HA = {"N&N": 11.6, "Chew": 20, "Seng Choon": 14.57}
 
 # ---------------------------------------------------------------- costs
 VEG_LAND_COST_BASE_2025 = 17.215332       # $/m², starting point of the veg land cost forecast
 VEG_LAND_COST_ANNUAL_CHANGE = -0.5        # $/m² per year
-SEAFOOD_LAND_COST_BASE_2025 = 23.074074   # $/m²
-SEAFOOD_LAND_COST_2018 = 24.346667        # $/m², used to get the seafood annual change
-EGG_LAND_COST_BASE = 300050.0             # placeholder base for the egg land cost (CPI-indexed)
 LAND_COST_SCALE = 10000                   # $/m² -> $/ha
 
 HT_PEAK_SHARE = 0.67                      # share of high-tension usage at peak tariff
@@ -50,9 +46,6 @@ WAGE_2013 = 38480                         # annual wage per agriculture employee
 WAGE_2017 = 42122
 EMPLOYMENT_SHARE = {"veg": 0.35, "seafood": 0.20, "egg": 0.20}   # share of agriculture workers by category
 
-
-# ---------------------------------------------------------------- prices
-MARKUP = 0.50                             # sale price = (1 + MARKUP) × cost price
 
 # ---------------------------------------------------------------- waste and consumption
 PROTEIN_WASTE_SHARE = 30.5 / 393          # 2019 shares of total food waste
@@ -74,7 +67,7 @@ TREND_REVERSION = 0.15                    # pull towards the long-run linear tre
 # rolling-origin backtest (lowest MASE). Re-check with evaluation.select_models() when data change.
 MODEL_CHOICE = {                                  # original notebook's model in brackets
     "protein_farms": "Naive",                     # (ARIMA(1,0,0))
-    "fibre_farms": "Naive",                       # (Prophet) - not used in the final share
+    "fibre_farms": "Naive",                       # not used in the final share
     "food_waste": "Mean",                         # (LinearTrend)
     "seafood_exports": "AutoARIMA(log)",          # (AutoARIMA(log))
     "veg_fruit_exports": "AutoARIMA",             # (SARIMA(monthly))
@@ -112,7 +105,6 @@ def default_params():
         "fibre_waste_share": FIBRE_WASTE_SHARE,
         "cpi_shift_pp": 0.0,                  # percentage points added to CPI after 2025
         "protein_per_farm_years": 3,
-        "markup": MARKUP,
         "veg_land_cost_change": VEG_LAND_COST_ANNUAL_CHANGE,
         "veg_production_method": VEG_PRODUCTION_METHOD,
         # How veg output responds to farmland that differs from the default land path:
