@@ -15,27 +15,37 @@ def net_imports(protein_imp, fibre_imp, protein_exp, fibre_exp, egg_weight=confi
     return df
 
 
-def consumption(net_imp, veg_prod, food_waste, protein_prod, avg_leftover=config.AVG_LEFTOVER):
-    """Total consumption = local production + net imports − waste, and the local share (%):
+def local_share(local, net_imports, waste, basis=config.SHARE_BASIS):
+    """Local share of consumption (%). Works on numbers or arrays.
 
-        local share = ((1 − avg_leftover) × local production) / total consumption × 100
-    """
+    basis "sfa":    local / (local + net imports − waste)   (SFA's measure; targets use it)
+    basis "strict": local / (local + net imports)           (local and imported food wasted
+                    at the same rate, so local consumed = local × consumption / supply)"""
+    if basis == "sfa":
+        return local / (local + net_imports - waste) * 100
+    if basis == "strict":
+        return local / (local + net_imports) * 100
+    raise ValueError(f"unknown share basis {basis!r}")
+
+
+def consumption(net_imp, veg_prod, food_waste, protein_prod, basis=config.SHARE_BASIS):
+    """Total consumption = local production + net imports − waste, and the local share (%)
+    on the chosen basis (see local_share)."""
     df = (net_imp[["year", "Fibre - Net Import (tonnes)", "Protein - Net Import (tonnes)"]]
           .merge(veg_prod[["year", "local production of veg"]], on="year", how="outer")
           .merge(food_waste, on="year", how="outer")
           .merge(protein_prod[["year", "local production of protein"]], on="year", how="left"))
 
-    df["Amount of Locally Produced Fibre Consumed (tonnes)"] = (1 - avg_leftover) * df["local production of veg"]
-    df["Amount of Locally Produced Protein Consumed (tonnes)"] = (1 - avg_leftover) * df["local production of protein"]
-    df["Fibre - Total Consumption (tonnes)"] = (df["local production of veg"] + df["Fibre - Net Import (tonnes)"]
-                                                - df["Fibre Waste (Tonnes)"])
-    df["Protein - Total Consumption (tonnes)"] = (df["local production of protein"]
-                                                  + df["Protein - Net Import (tonnes)"]
-                                                  - df["Protein Waste (Tonnes)"])
-    df["Final Percentage"] = (df["Amount of Locally Produced Fibre Consumed (tonnes)"]
-                              / df["Fibre - Total Consumption (tonnes)"] * 100)
-    df["Final Percentage - Protein"] = (df["Amount of Locally Produced Protein Consumed (tonnes)"]
-                                        / df["Protein - Total Consumption (tonnes)"] * 100)
+    for cat, prod, net, waste in [("Fibre", "local production of veg", "Fibre - Net Import (tonnes)", "Fibre Waste (Tonnes)"),
+                                  ("Protein", "local production of protein", "Protein - Net Import (tonnes)", "Protein Waste (Tonnes)")]:
+        total = df[prod] + df[net] - df[waste]
+        df[f"{cat} - Total Consumption (tonnes)"] = total
+        share = local_share(df[prod], df[net], df[waste], basis)
+        df[f"Amount of Locally Produced {cat} Consumed (tonnes)"] = share / 100 * total
+    df["Final Percentage"] = local_share(df["local production of veg"], df["Fibre - Net Import (tonnes)"],
+                                         df["Fibre Waste (Tonnes)"], basis)
+    df["Final Percentage - Protein"] = local_share(df["local production of protein"], df["Protein - Net Import (tonnes)"],
+                                                   df["Protein Waste (Tonnes)"], basis)
     return df
 
 

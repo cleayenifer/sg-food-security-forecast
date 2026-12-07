@@ -22,11 +22,12 @@ On paper the new targets look easier: five more years, and a lower bar for fibre
 
 ## Key findings
 
-<!-- Lead with numbers. Example shape: "At current trends, local production of X reaches Y% by 2035, short of the Z% target." -->
+On SFA's measure of local share, at current trends:
 
-- Finding 1
-- Finding 2
-- Finding 3
+- **Protein is on track.** The central forecast reaches **31.7%** in 2035, against the 30% target, crossing it around 2032. Across 1,000 simulated futures, about **77%** reach the target, and the middle half of outcomes lies between 30% and 34%.
+- **Fibre is a toss-up.** The central forecast reaches **22.6%**, against the 20% target, but only about **45%** of simulations reach the target. The middle half lies between 10% and 34%. Vegetable production is hard to forecast ten years out, and a simpler forecasting model puts fibre at only about 8%.
+- **Making fibre likely takes a lot.** Reaching 20% with 80% confidence needs farmland for vegetables to grow about 4.7× by 2035, or about 11.5% a year of extra yield growth, or a mix of the two. At the cost per tonne of recent farm projects, that's roughly **$1.9 billion** of investment (range $1.3–4.1 billion), against **$422 million** of government budget committed in 2014–2025. For protein, the same confidence needs only a small rise in egg output (about $8 million).
+- **The measure matters.** If local food is assumed to be wasted at the same rate as imported food, fibre reaches only 13% and protein 23% by 2035, and both targets are missed.
 
 ## Data
 
@@ -39,7 +40,7 @@ All data is publicly available.
 | Total land area | SingStat, data.gov.sg |
 | Agricultural land (% of land, km²) | World Bank |
 | Number and size of land- and sea-based farms | SFA farm listings, news reports |
-| Government grants to farms (R&D and operations) | Compiled by hand from public announcements |
+| Government grants to farms (R&D and operations), as committed budgets; context only | Compiled by hand from public announcements |
 | Unit labour cost index | SingStat |
 | Inflation (CPI) | IMF |
 | Electricity tariffs | SP Group, data.gov.sg |
@@ -58,8 +59,10 @@ See [`data/README.md`](data/README.md) for download links and notes.
 The whole model works towards one number for each category:
 
 ```
-local share = locally produced food consumed / total consumption
+local share = local production / (local production + imports − exports − waste)
 ```
+
+This is SFA's measure: all local production counts as consumed, and the model reproduces SFA's published 2024 shares with it. The 2035 targets are set on the same measure. As a sensitivity, a stricter measure assumes local food is wasted at the same rate as imported food, which gives local production / (local production + imports − exports).
 
 ### 1. Supply: how much can local farms produce?
 
@@ -75,13 +78,8 @@ local share = locally produced food consumed / total consumption
   revenue per ha = sale price × productivity (tonnes/ha)
   ```
 
-- **Productivity.** Local production divided by the farm area in use (number of farms × average farm size). Average farm size is regressed on average government funding per farm, built from a hand-compiled list of grants.
+- **Productivity.** Local production divided by the farm area in use (number of farms × average farm size).
 - **Local production.** Vegetables: a log partial-adjustment regression (log production on last year's log production, log land for fibre farms and log labour cost). It was chosen from eight specifications by rolling-origin backtest and beats the naive and damped-trend benchmarks. Land and labour are not statistically significant, so for "what it takes" the farmland lever assumes output scales with land at the forecast yield. Protein: average output per farm over the last 3 years × forecast number of farms.
-- **What actually gets eaten.** Local production minus the share that goes to waste:
-
-  ```
-  locally produced food consumed = (1 − average % leftover) × local production
-  ```
 
 ### 2. Demand: how much does Singapore consume?
 
@@ -97,13 +95,17 @@ Two extra steps:
 ### 3. Validation and uncertainty
 
 - **Backtesting.** Rolling-origin backtests (fit on years up to an origin, forecast the next 1–3 years, move the origin forward) scored by MASE, with simple benchmarks as candidates. Several series have only 5–8 points, so their model choice rests on 2–3 forecasts.
-- **Regression tests.** In-sample diagnostics, a time-split test (train before 2016, test 2016–2023) and a rolling backtest, each compared with simple benchmarks.
-- **Monte Carlo.** 1,000 simulated futures for every forecast series give a 90% band for the final shares and the probability of reaching each target.
-- **Sensitivity.** Each scenario assumption (land, waste shares, leftover share, CPI, markup, grants, etc.) is varied one at a time.
+- **Regression tests.** Each candidate vegetable regression is backtested on the same rolling origins (2005–2022, 1–3 years ahead) against naive and damped-trend benchmarks, with coefficients, p-values and residual autocorrelation reported.
+- **Monte Carlo.** 1,000 simulated futures for every forecast series give the probability of reaching each target, the middle 50% of outcomes (shown on the headline chart) and the 90% range (in the tables). The fibre upper tail is not realistic, because the model has no capacity limit on vegetable production.
+- **Sensitivity.** Each scenario assumption (land, waste shares, CPI, markup, etc.) is varied one at a time.
 
 ### 4. What would it take?
 
-`src/solver.py` re-runs the model to find the lever values that reach each 2035 target: one lever at a time (on the point forecast, or with 80% probability across simulations), trade-off curves between two levers, and a least-change combination that reaches both targets. The levers are farmland growth, veg yield growth, seafood output growth, egg output growth and the leftover share of local food. Government grants and the sale price markup show no measurable effect on production in the data, so they are not solvable levers.
+`src/solver.py` re-runs the model to find the lever values that reach each 2035 target: one lever at a time, on the central forecast or with 80% probability across simulations, and trade-off curves between two levers. On SFA's measure both central forecasts already reach the targets, so the useful question is what it takes to reach them with 80% confidence. The levers are farmland growth, veg yield growth, seafood output growth and egg output growth. The sale price markup does not feed into production, so it is not a lever.
+
+**Investment needed.** The extra 2035 production each target needs is multiplied by the investment per tonne of new annual capacity, taken from real farm projects (sheet `funding`: three vegetable farms and two egg farms, in 2025 dollars). The low, median and high project give a range. These are total project costs, not government funding alone.
+
+Government funding is not a model input. The compiled grants (committed budgets spread over each programme's dates) are shown for context only, alongside the results.
 
 ## Repo structure
 
@@ -122,7 +124,7 @@ Two extra steps:
 │   ├── series.py            # the statistically forecast series, their candidate models and backtest settings
 │   ├── land.py              # total land, agricultural land, land for protein / fibre farms
 │   ├── farms.py             # farm counts by type
-│   ├── costs.py             # land/rent, electricity, labour, government funding
+│   ├── costs.py             # land/rent, electricity, labour; committed funding (context only)
 │   ├── prices.py            # cost and sale prices, import costs
 │   ├── production.py        # local production forecasts (veg regression, protein per farm)
 │   ├── trade.py             # food waste, imports, exports (from the forecast series)
@@ -169,7 +171,7 @@ This prints the yearly local share of fibre and protein and writes these files t
 
 - `final_percentage.csv`: local share (%) of fibre and protein by year
 - `consumption.csv`: the full consumption table behind those percentages
-- `veg_local_prod.csv`: the feature table used to estimate the vegetable regression in R
+- `veg_local_prod.csv`: the yearly table behind the vegetable regression
 
 **or** open the notebook to see the results, figures and evaluation:
 
@@ -179,7 +181,7 @@ jupyter notebook notebooks/summary.ipynb
 
 Run all cells. The figures are saved to `figures/`.
 
-**4. Change the assumptions.** Every assumption, such as the land target, the yearly growth of the farming land share, grant growth, markup, the leftover factor and waste shares, is in `src/config.py`. Edit a value there and re-run the pipeline or the notebook.
+**4. Change the assumptions.** Every assumption, such as the land target, the yearly growth of the farming land share, markup, the share measure (`SHARE_BASIS`) and waste shares, is in `src/config.py`. Edit a value there and re-run the pipeline or the notebook.
 
 To change which model forecasts a series, edit `config.MODEL_CHOICE`. The notebook re-runs the backtest and warns if the configured choice is no longer the best. The vegetable regression spec is `config.VEG_REGRESSION_SPEC` (specs are defined in `src/veg_regression.py`) and is re-estimated each run.
 
@@ -196,7 +198,7 @@ To change which model forecasts a series, edit `config.MODEL_CHOICE`. The notebo
 
 - Refine the regression coefficients and parameter estimates
 - Run full data validation and sensitivity analysis on the key assumptions
-- Test how results change under different subsidy, land and pricing scenarios
+- Test how results change under different land and pricing scenarios
 
 ---
 

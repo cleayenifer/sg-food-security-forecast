@@ -64,6 +64,26 @@ def load_grants():
     return read_table("gov_grants", "gov_grants")
 
 
+def load_investment_benchmarks(path=config.FEEDER_XLSX):
+    """Farm projects with their investment and annual production capacity (sheet "funding").
+    The header row is the one starting with "category"; columns are found by name."""
+    ws = _workbook(path)["funding"]
+    rows = [[c.value for c in row] for row in ws.iter_rows()]
+    h = next(i for i, r in enumerate(rows) if r and str(r[0]).strip().lower() == "category")
+    header = [str(v).strip() if v is not None else "" for v in rows[h]]
+    col = lambda word: next(i for i, v in enumerate(header) if word in v.lower())
+    i_cat, i_proj, i_year, i_fund, i_cap = col("category"), col("project"), col("year"), col("funding"), col("capacity")
+    out = []
+    for r in rows[h + 1:]:
+        if not r or r[i_cat] is None or r[i_fund] is None:
+            continue
+        source = next((v for v in r if isinstance(v, str) and v.startswith("http")), None)
+        out.append({"category": str(r[i_cat]).strip(), "project": str(r[i_proj]).replace(" ", " ").strip(),
+                    "year": int(r[i_year]), "investment": float(r[i_fund]),
+                    "capacity (t/yr)": float(r[i_cap]), "source": source})
+    return pd.DataFrame(out)
+
+
 def load_local_production():
     """Local production volumes and values by category (SFA / SingStat, 1976 onwards)."""
     return read_table("local_prod", "local_prod")

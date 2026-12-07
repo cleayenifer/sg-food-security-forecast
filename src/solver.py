@@ -12,9 +12,8 @@ Two questions, answered for fibre and protein separately:
    lever's `scale`. The answer depends on those scales, which are a judgement: treat it
    as one illustrative combination, and use the trade-off curves for the full picture.
 
-Only levers that reach the final share through the model can be solved for. Government
-grants and the sale price markup have no measurable effect on production in the data
-(see veg_regression.py), so they are not levers here.
+Only levers that reach the final share through the model can be solved for. The sale
+price markup does not feed into production, so it is not a lever here.
 """
 
 from dataclasses import dataclass
@@ -23,7 +22,7 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import brentq, minimize
 
-from . import config, uncertainty
+from . import config, costs, uncertainty
 from .pipeline import assemble
 
 
@@ -40,14 +39,12 @@ class Lever:
 FIBRE_LEVERS = [
     Lever("agri_land_pct_step", "Farmland: growth in farming share of land", 0.0, 1.0, 0.05, "pp/yr"),
     Lever("veg_yield_uplift", "Veg output per hectare: extra growth", 0.0, 0.30, 0.01, "/yr"),
-    Lever("avg_leftover", "Leftover share of local food", 0.0, config.AVG_LEFTOVER, 0.10, "share"),
 ]
 PROTEIN_LEVERS = [
     # more seafood farms and more output per farm act identically in the model (both scale
     # seafood output), so one lever covers both
     Lever("seafood_farm_growth", "Seafood output: extra growth (farms or output per farm)", 0.0, 0.60, 0.01, "/yr"),
     Lever("egg_output_growth", "Egg output: growth", 0.0, 0.30, 0.01, "/yr"),
-    Lever("avg_leftover", "Leftover share of local food", 0.0, config.AVG_LEFTOVER, 0.10, "share"),
 ]
 TARGETS = {"fibre": ("Final Percentage", config.TARGET_FIBRE_PCT),
            "protein": ("Final Percentage - Protein", config.TARGET_PROTEIN_PCT)}
@@ -114,23 +111,24 @@ class Solver:
         return pd.DataFrame(rows)
 
     # ------------------------------------------------------------ trade-off
-    def tradeoff(self, which, lever_x, lever_y, xs):
-        """For each value of lever_x, the value of lever_y needed to reach the target."""
+    def tradeoff(self, which, lever_x, lever_y, xs, confidence=None):
+        """For each value of lever_x, the value of lever_y needed to reach the target
+        (on the point forecast, or with the given probability)."""
         rows = []
         for x in xs:
             sub = Solver.__new__(Solver)
             sub.inputs, sub.forecasts, sub.year = self.inputs, self.forecasts, self.year
             sub.params = {**self.params, lever_x.key: x}
-            rows.append({lever_x.key: x, lever_y.key: sub.solve_single(which, lever_y)["value"]})
+            rows.append({lever_x.key: x, lever_y.key: sub.solve_single(which, lever_y, confidence)["value"]})
         return pd.DataFrame(rows)
 
     # ------------------------------------------------------------ combination
     def solve_combined(self, which, levers=None):
         """Least-effort combination of levers on the point forecast. `which` is "fibre",
-        "protein" or "both" (both targets at once, sharing the leftover lever)."""
+        "protein" or "both" (both targets at once)."""
         if levers is None:
             levers = {"fibre": FIBRE_LEVERS, "protein": PROTEIN_LEVERS,
-                      "both": FIBRE_LEVERS[:-1] + PROTEIN_LEVERS}[which]
+                      "both": FIBRE_LEVERS + PROTEIN_LEVERS}[which]
         goals = ["fibre", "protein"] if which == "both" else [which]
         x0 = np.array([self.params[lv.key] for lv in levers], dtype=float)
         scales = np.array([lv.scale for lv in levers])
@@ -140,7 +138,7 @@ class Solver:
         if all(c["fun"](x0) >= 0 for c in cons):
             x = x0
         else:
-            best = np.array([b[0] if lv.key == "avg_leftover" else b[1] for lv, b in zip(levers, bounds)])
+            best = np.array([b[1] for b in bounds])
             res = minimize(lambda x: np.sum(((x - x0) / scales) ** 2), x0 + 0.5 * (best - x0), method="SLSQP",
                            bounds=bounds, constraints=cons, options={"maxiter": 200, "ftol": 1e-6})
             x = res.x
@@ -160,3 +158,58 @@ def describe_farmland(solver, step):
     return {"farming share of land 2035 (%)": row["% of agricultural land"],
             "fibre farm land 2035 (km²)": row["land_fibrefarm_sqkm"],
             "vs 2025 (×)": row["land_fibrefarm_sqkm"] / base["land_fibrefarm_sqkm"]}
+
+
+# ---------------------------------------------------------------- investment needed
+# The production each target needs, and the capacity lever that delivers it. Reaching the target
+# needs the same 2035 output whichever production lever is used.
+CAPACITY = {"fibre": ("Veg", "veg_yield_uplift",
+                      lambda r: r["veg_prod"].set_index("year")["local production of veg"]),
+            "protein": ("Egg", "egg_output_growth",
+                        lambda r: r["protein_prod"].set_index("year")["local production of eggs (tonnes)"])}
+
+
+def investment_needed(solver, confidence_levels=(None, 0.8)):
+    """Extra 2035 capacity each target needs (vs the baseline forecast)
+    × the $ per t/yr range from the investment benchmarks. Returns one row per target and level."""
+    base = solver.run()
+    rng = costs.investment_range(base["investment_per_tonne"])
+    rows = []
+    for which, (category, key, output) in CAPACITY.items():
+        lever = next(lv for lv in (FIBRE_LEVERS if which == "fibre" else PROTEIN_LEVERS) if lv.key == key)
+        for conf in confidence_levels:
+            sol = solver.solve_single(which, lever, confidence=conf)
+            row = {"target": which, "basis": "central forecast" if conf is None else f"{conf:.0%} confidence",
+                   "benchmark": category, "2035 output baseline (t)": output(base).loc[solver.year]}
+            if sol["value"] is None:
+                rows.append({**row, "note": sol["note"]})
+                continue
+            extra = max(output(solver.run({key: sol["value"]})).loc[solver.year] - row["2035 output baseline (t)"], 0.0)
+            if sol.get("note"):
+                row["note"] = sol["note"]
+            row["extra capacity needed (t/yr)"] = extra
+            for lvl in ["low", "central", "high"]:
+                row[f"investment {lvl} ($M)"] = extra * rng.loc[category, lvl] / 1e6
+            rows.append(row)
+    out = pd.DataFrame(rows)
+    out.attrs["per_tonne"] = rng
+    return out
+
+
+def investment_by_basis(solver, bases=("sfa", "strict"), confidence_levels=(None, 0.8)):
+    """Investment needed on each share basis (SFA's measure and the strict sensitivity)."""
+    frames = []
+    for basis in bases:
+        sub = Solver.__new__(Solver)
+        sub.inputs, sub.forecasts, sub.year = solver.inputs, solver.forecasts, solver.year
+        sub.params = {**solver.params, "share_basis": basis}
+        t = investment_needed(sub, confidence_levels)
+        t.insert(0, "share basis", basis)
+        per_tonne = t.attrs["per_tonne"]
+        t.attrs = {}
+        frames.append(t)
+    out = pd.concat(frames, ignore_index=True)
+    out.attrs["per_tonne"] = per_tonne
+    if "note" in out:
+        out["note"] = out["note"].fillna("")
+    return out

@@ -1,4 +1,5 @@
-"""Local production forecasts: vegetables (regression fitted in R) and protein (per-farm output)."""
+"""Local production: the veg feature table (the regression is in veg_regression.py) and protein
+(per-farm output)."""
 
 import numpy as np
 import pandas as pd
@@ -7,15 +8,13 @@ from . import config
 from .forecasting import linear_trend_forecast
 
 def build_veg_features(local_prod, elec_cost, labour_cost, veg_land_cost, land_full,
-                       total_funding, total_funding_rnd, price_table):
-    """One row per year with veg production and its candidate drivers (exported for R)."""
+                       price_table):
+    """One row per year with veg production and its candidate drivers."""
     return (local_prod[["year", "local production of veg"]].reset_index(drop=True)
             .merge(elec_cost[["year", "LT"]], on="year", how="outer")
             .merge(labour_cost[["year", "labour cost (veg)"]], on="year", how="left")
             .merge(veg_land_cost, on="year", how="left")
             .merge(land_full[["year", "land_fibrefarm_sqkm"]], on="year", how="left")
-            .merge(total_funding, on="year", how="left")
-            .merge(total_funding_rnd, on="year", how="left")
             .merge(price_table[["year", "import cost (veg)", "value (veg)"]], on="year", how="left"))
 
 

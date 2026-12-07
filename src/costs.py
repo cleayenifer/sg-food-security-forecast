@@ -1,10 +1,11 @@
-"""Production costs: land/rent, electricity, labour, and government funding."""
+"""Production costs: land/rent, electricity, labour. Also committed government funding,
+kept as context only."""
 
 import numpy as np
 import pandas as pd
 
 from . import config
-from .forecasting import compound_by_cpi, grow_at_rate, project_with_cpi
+from .forecasting import compound_by_cpi, project_with_cpi
 
 
 # ---------------------------------------------------------------- land / rent
@@ -95,9 +96,35 @@ def labour_cost(ulc, share_full, employment_full, cpi, shares=config.EMPLOYMENT_
     return df[["year", "labour cost (egg)", "labour cost (seafood)", "labour cost (veg)"]].dropna()
 
 
-# ---------------------------------------------------------------- government funding
-def government_funding(grants, base_year=2025, rate=config.GRANT_GROWTH_RATE):
-    """Total funding and R&D funding per year, growing at `rate` after base_year."""
-    total = grow_at_rate(grants[["year", "total funding"]].copy(), "total funding", base_year, rate)
-    rnd = grow_at_rate(grants[["year", "total funding (r&d)"]].copy(), "total funding (r&d)", base_year, rate)
-    return total, rnd
+# ---------------------------------------------------------------- committed funding (context)
+def committed_funding(grants):
+    """Committed government budget per year (each programme's announced budget spread evenly
+    over its dates), split into farm grants and R&D. History only.
+
+    Context for the results, not a model input: it does not affect any forecast."""
+    df = grants[["year", "total funding", "total funding (r&d)"]].copy()
+    df = df.rename(columns={"total funding": "farm grants", "total funding (r&d)": "R&D"})
+    for c in ["farm grants", "R&D"]:
+        df[c] = pd.to_numeric(df[c], errors="coerce")
+    df["total"] = df["farm grants"] + df["R&D"]
+    return df.dropna().reset_index(drop=True)
+
+
+# ---------------------------------------------------------------- investment per tonne
+def investment_per_tonne(benchmarks, cpi, base_year=config.PRICE_BASE_YEAR,
+                         exclude=config.INVESTMENT_BENCHMARK_EXCLUDE):
+    """Investment per tonne/yr of new capacity for each project, in base_year dollars
+    (inflated with CPI; projects dated after base_year are taken as base_year dollars)."""
+    b = benchmarks[~benchmarks["project"].isin(exclude)].copy()
+    c = cpi.sort_values("year").set_index("year")["cpi"]
+    level = (1 + c / 100).cumprod()
+    to_base = lambda y: level.loc[base_year] / level.loc[min(y, base_year)]
+    b["investment (base $)"] = b["investment"] * b["year"].map(to_base)
+    b["$ per t/yr"] = b["investment (base $)"] / b["capacity (t/yr)"]
+    return b.reset_index(drop=True)
+
+
+def investment_range(per_tonne):
+    """Low / central (median) / high $ per t/yr by category."""
+    g = per_tonne.groupby("category")["$ per t/yr"]
+    return pd.DataFrame({"projects": g.size(), "low": g.min(), "central": g.median(), "high": g.max()})

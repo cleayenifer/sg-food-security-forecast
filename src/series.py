@@ -1,7 +1,7 @@
 """The time series the model forecasts statistically, with their candidate models and
 backtest settings. Each spec turns the raw inputs into (years, values).
 
-Series that come from assumptions (land target, CPI indexing, grant growth, etc.) are not
+Series that come from assumptions (land target, CPI indexing, etc.) are not
 here: they are scenarios, not statistical forecasts, and are covered by the sensitivity analysis.
 """
 

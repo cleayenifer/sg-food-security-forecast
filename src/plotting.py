@@ -34,17 +34,19 @@ def save(fig, name):
 
 
 # ---------------------------------------------------------------- headline
-def plot_final_percentage(r, mc=None, title_suffix=""):
-    """Local share of fibre and protein vs the 2035 targets, with the Monte Carlo 90% band."""
+def plot_final_percentage(r, mc=None, title_suffix="", band=(25, 75)):
+    """Local share of fibre and protein vs the 2035 targets, with a Monte Carlo band
+    (default the middle 50% of simulations; the 90% range is in the tables)."""
     fp = r["final_percentage"].dropna()
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.2), sharex=True)
     for ax, col, key, target, name in [
             (axes[0], "Final Percentage", "fibre", config.TARGET_FIBRE_PCT, "Fibre"),
             (axes[1], "Final Percentage - Protein", "protein", config.TARGET_PROTEIN_PCT, "Protein")]:
         if mc is not None:
-            band = mc[mc["year"] >= 2025]
-            ax.fill_between(band["year"], band[f"{key} p5"], band[f"{key} p95"], color=FC, alpha=0.18,
-                            lw=0, label="90% simulation band")
+            lo, hi = band
+            b = mc[mc["year"] >= 2025]
+            ax.fill_between(b["year"], b[f"{key} p{lo}"], b[f"{key} p{hi}"], color=FC, alpha=0.18,
+                            lw=0, label=f"middle {hi - lo}% of simulations")
         _split(ax, fp, col, 2025, name)
         ax.axhline(target, color=TARGET, ls=":", lw=1.5)
         ax.annotate(f"2035 target: {target}%", (fp["year"].min(), target), xytext=(0, 4),
@@ -52,7 +54,7 @@ def plot_final_percentage(r, mc=None, title_suffix=""):
         last = fp.iloc[-1]
         ax.annotate(f"{last[col]:.1f}%", (last["year"], last[col]), xytext=(4, 0),
                     textcoords="offset points", color=FC, fontsize=9, va="center")
-        top = max(target * 1.25, (mc[f"{key} p95"].max() * 1.05) if mc is not None else 0)
+        top = max(target * 1.25, fp[col].max() * 1.15, (mc[f"{key} p{band[1]}"].max() * 1.1) if mc is not None else 0)
         ax.set_ylim(0, top)
         _finish(ax, f"{name}: local share of consumption{title_suffix}", "%")
         ax.legend(frameon=False, fontsize=8, loc="upper right")
@@ -237,6 +239,18 @@ def plot_costs(r):
     _finish(axes[2], "Labour cost, veg farms", "$")
     for ax in axes:
         ax.legend(frameon=False, fontsize=8)
+    fig.tight_layout()
+    return fig
+
+
+def plot_committed_funding(r):
+    """Committed government budget per year (context only; not a model input)."""
+    f = r["committed_funding"]
+    fig, ax = plt.subplots(figsize=(8, 3.8))
+    ax.bar(f["year"], f["farm grants"] / 1e6, color=HIST, label="Farm grants")
+    ax.bar(f["year"], f["R&D"] / 1e6, bottom=f["farm grants"] / 1e6, color=ALT, label="R&D")
+    _finish(ax, "Committed government budget for agri-food (budget spread over programme dates)", "$ million")
+    ax.legend(frameon=False, fontsize=8)
     fig.tight_layout()
     return fig
 

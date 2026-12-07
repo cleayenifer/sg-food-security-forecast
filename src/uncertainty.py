@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from . import config
+from .consumption import local_share
 from . import veg_regression as vr
 from .production import growth_factor
 
@@ -65,7 +66,7 @@ def simulate_final_shares(r, n=config.N_SIMULATIONS, seed=config.RANDOM_SEED):
     fibre_net = (_paths(r, "veg_imports", years, n, rng)
                  - r["veg_share_of_imports"] * _paths(r, "veg_fruit_exports", years, n, rng))
     waste = _paths(r, "food_waste", years, n, rng)
-    fibre = (1 - p["avg_leftover"]) * veg / (veg + fibre_net - waste * p["fibre_waste_share"]) * 100
+    fibre = local_share(veg, fibre_net, waste * p["fibre_waste_share"], p["share_basis"])
 
     # protein
     pp = r["protein_prod"]
@@ -79,18 +80,17 @@ def simulate_final_shares(r, n=config.N_SIMULATIONS, seed=config.RANDOM_SEED):
     prot_imp = _paths(r, "egg_imports", years, n, rng) * 1e6 * w + _paths(r, "seafood_imports", years, n, rng)
     prot_net = (prot_imp - _paths(r, "seafood_exports", years, n, rng)
                 - _paths(r, "egg_exports", years, n, rng) * w)
-    protein = (1 - p["avg_leftover"]) * prot / (prot + prot_net - waste * p["protein_waste_share"]) * 100
+    protein = local_share(prot, prot_net, waste * p["protein_waste_share"], p["share_basis"])
     return years, fibre, protein
 
 
-def summarise(years, fibre, protein, lo=5, hi=95):
-    """Median and lo–hi percentile band per year for both shares."""
-    q = lambda a, pct: np.percentile(a, pct, axis=0)
-    return pd.DataFrame({
-        "year": years,
-        "fibre p50": q(fibre, 50), f"fibre p{lo}": q(fibre, lo), f"fibre p{hi}": q(fibre, hi),
-        "protein p50": q(protein, 50), f"protein p{lo}": q(protein, lo), f"protein p{hi}": q(protein, hi),
-    })
+def summarise(years, fibre, protein, percentiles=(5, 25, 50, 75, 95)):
+    """Percentiles per year for both shares (default: 90% and 50% bands and the median)."""
+    out = {"year": years}
+    for name, a in [("fibre", fibre), ("protein", protein)]:
+        for pct in percentiles:
+            out[f"{name} p{pct}"] = np.percentile(a, pct, axis=0)
+    return pd.DataFrame(out)
 
 
 def target_probability(years, fibre, protein, year=config.FORECAST_END):

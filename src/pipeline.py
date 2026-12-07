@@ -32,6 +32,7 @@ def load_inputs():
         "agri_share_hist": dl.load_agri_employment_share(),
         "employment_hist": dl.load_total_employment(),
         "grants": dl.load_grants(),
+        "investment_benchmarks": dl.load_investment_benchmarks(),
         "local_prod": dl.load_local_production(),
         "local_prod_singstat": dl.load_local_production_singstat(),
         "import_cost": dl.load_import_costs(),
@@ -101,7 +102,8 @@ def assemble(inputs, forecasts, params=None):
     labour = costs.labour_cost(inputs["ulc"], r["agri_share"], r["employment"], cpi)
     labour["labour cost (veg)"] *= production.growth_factor(labour["year"], 2025, p["veg_labour_growth"])
     r["labour_cost"] = labour
-    r["total_funding"], r["total_funding_rnd"] = costs.government_funding(inputs["grants"], rate=p["grant_growth_rate"])
+    r["committed_funding"] = costs.committed_funding(inputs["grants"])   # context only, not a model input
+    r["investment_per_tonne"] = costs.investment_per_tonne(inputs["investment_benchmarks"], inputs["cpi"])
 
     # prices
     local_prod = inputs["local_prod"]
@@ -112,7 +114,7 @@ def assemble(inputs, forecasts, params=None):
     # local production
     r["veg_features"] = production.build_veg_features(
         local_prod, r["elec_cost"], r["labour_cost"], r["veg_land_cost"], r["land"],
-        r["total_funding"], r["total_funding_rnd"], r["price_table"])
+        r["price_table"])
     r["veg_train_end"] = min(2025, land.last_observed_agri_year(inputs["land"]))
     r["veg_method"] = p["veg_production_method"]
     r["veg_years"] = list(range(2026, config.FORECAST_END + 1))
@@ -160,7 +162,7 @@ def assemble(inputs, forecasts, params=None):
     r["net_imports"] = consumption.net_imports(r["protein_imports"], r["fibre_imports"],
                                                r["protein_exports"], r["fibre_exports"])
     r["consumption"] = consumption.consumption(r["net_imports"], r["veg_prod"], r["food_waste"],
-                                               r["protein_prod"], avg_leftover=p["avg_leftover"])
+                                               r["protein_prod"], basis=p["share_basis"])
     r["final_percentage"] = consumption.final_percentages(r["consumption"])
     return r
 

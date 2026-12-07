@@ -20,6 +20,11 @@ RANDOM_SEED = 42
 TARGET_FIBRE_PCT = 20
 TARGET_PROTEIN_PCT = 30
 
+# Investment benchmarks (sheet "funding"): rows left out of the $ per tonne range, e.g. a
+# second measure of a project that is already listed
+INVESTMENT_BENCHMARK_EXCLUDE = ["Chew's Agriculture (net new priv investment only)"]
+PRICE_BASE_YEAR = 2025                    # investment figures are converted to this year's dollars
+
 # ---------------------------------------------------------------- land
 LAND_TARGET_2030 = 766            # km², government land area target for 2030
 AGRI_LAND_PCT_STEP = 0.05         # percentage points added to "% of agricultural land" each forecast year
@@ -45,7 +50,6 @@ WAGE_2013 = 38480                         # annual wage per agriculture employee
 WAGE_2017 = 42122
 EMPLOYMENT_SHARE = {"veg": 0.35, "seafood": 0.20, "egg": 0.20}   # share of agriculture workers by category
 
-GRANT_GROWTH_RATE = 0.02                  # yearly growth of government funding from 2026
 
 # ---------------------------------------------------------------- prices
 MARKUP = 0.50                             # sale price = (1 + MARKUP) × cost price
@@ -53,9 +57,13 @@ MARKUP = 0.50                             # sale price = (1 + MARKUP) × cost pr
 # ---------------------------------------------------------------- waste and consumption
 PROTEIN_WASTE_SHARE = 30.5 / 393          # 2019 shares of total food waste
 FIBRE_WASTE_SHARE = 167 / 2 / 393
-# Share of local production that is left over (not consumed):
-#   locally produced food consumed = (1 − AVG_LEFTOVER) × local production
-AVG_LEFTOVER = 0.4
+# How the local share is measured:
+#   "sfa":    local production ÷ (local production + net imports − waste). All local production
+#             counts as consumed; this is SFA's measure (it reproduces SFA's 2024 shares) and the
+#             one the 2035 targets are set on.
+#   "strict": local food is wasted at the same rate as imported food, so waste cancels out:
+#             local production ÷ (local production + net imports). Used as a sensitivity.
+SHARE_BASIS = "sfa"
 
 # ---------------------------------------------------------------- stochastic growth model (imports, egg exports)
 VOLATILITY_SCALE = 0.6                    # dampens the historical volatility of growth rates
@@ -99,13 +107,12 @@ def default_params():
     return {
         "land_target_2030": LAND_TARGET_2030,
         "agri_land_pct_step": AGRI_LAND_PCT_STEP,
-        "avg_leftover": AVG_LEFTOVER,
+        "share_basis": SHARE_BASIS,
         "protein_waste_share": PROTEIN_WASTE_SHARE,
         "fibre_waste_share": FIBRE_WASTE_SHARE,
         "cpi_shift_pp": 0.0,                  # percentage points added to CPI after 2025
         "protein_per_farm_years": 3,
         "markup": MARKUP,
-        "grant_growth_rate": GRANT_GROWTH_RATE,
         "veg_land_cost_change": VEG_LAND_COST_ANNUAL_CHANGE,
         "veg_production_method": VEG_PRODUCTION_METHOD,
         # How veg output responds to farmland that differs from the default land path:

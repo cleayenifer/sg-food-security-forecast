@@ -51,7 +51,8 @@ All data is publicly available.
 | Egg farm sizes | [Chew's](https://www.chewsegg.com/about), [N&N (The Straits Times)](https://www.straitstimes.com/singapore/agritech-farmers-in-singapore-vertical-vegetable-farms-smart-fisheries-local-eggs), [Seng Choon (CNA)](https://www.channelnewsasia.com/cna-insider/insider/inside-high-tech-operation-singapore-largest-egg-farm-seng-choon-897076) | Farm size |
 | Temporary Occupation Licence and minimum productivity level | [SFA circular](https://www.sfa.gov.sg/news-publications/circulars-and-notices/circulars/2025/temporary-occupation-licence-tol-minimum-productivity-level-mpl), [CNA](https://www.channelnewsasia.com/singapore/more-land-sea-spaces-longer-leases-farming-food-security-2544781), [The Straits Times](https://www.straitstimes.com/singapore/politics/existing-fish-farms-will-have-to-pay-for-use-of-sea-spaces-from-2023) | Land and sea-space costs |
 | Challenges in urban farming | [IGPI (2021)](https://www.igpi.com.sg/wp-content/uploads/2021/11/IGPI-Farming-in-Urban-Singapore-Nov-2021.pdf) | Context for costs |
-| Government grants to farms (R&D and operations) | Compiled by hand from public announcements | Average funding per farm |
+| Government grants to farms (R&D and operations) | Compiled by hand from public announcements | Context only (committed budget per year); not a model input |
+| Farm project investment and capacity (sheet `funding`) | News reports on individual farms (links in the sheet) | Investment per tonne of new capacity |
 
 ### Costs
 
@@ -83,5 +84,5 @@ All data is publicly available.
 - **Protein:** hen shell eggs and seafood (fish and crustaceans). Production data combines live and chilled seafood, so both are included.
 - **Vegetable exports:** export data groups vegetables and fruits together. Vegetable exports are estimated using the historical share of vegetables in combined vegetable-and-fruit imports.
 - **Food waste by category:** each category's share of total food waste is fixed at its 2019 level.
-- **Government grants:** listed by hand, with each grant's value spread evenly over the years it runs. Each year's total funding is then divided by the number of farms.
+- **Government grants:** listed by hand as announced (committed) budgets, not actual spending, with each grant's value spread evenly over the years it runs. Shown for context only; funding is not an input to any forecast.
 - **Short series:** farm counts start in 2019 and egg exports have only 5 data points.

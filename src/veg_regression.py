@@ -12,7 +12,6 @@ Columns available to the formulas (one row per year):
     labour, llab    labour cost of veg farms ($) and its log; dllab = yearly change
     lyield          log yield per km² (ly − lagri); lyield_l1 = last year's
     t               years since config.VEG_REGRESSION_T0
-    lfund           log total government funding (2014 onwards)
     lprice          log price of local veg ($/t = value / volume, 2014–2024)
 """
 
@@ -54,8 +53,6 @@ SPECS = {s.name: s for s in [
             description="Production = land × yield; yield follows its own history (land elasticity fixed at 1)"),
     VegSpec("Yield AR(1) + labour", "lyield ~ lyield_l1 + llab", "lyield",
             description="Yield model with labour affecting yield"),
-    VegSpec("Log partial adjustment + funding", "ly ~ ly_l1 + lagri + lfund", "ly", start=2014,
-            description="Adds government funding (data from 2014 only)"),
     VegSpec("Log partial adjustment + price", "ly ~ ly_l1 + lprice", "ly", start=2014,
             description="Adds the local veg price (data 2014–2024 only)"),
 ]}
@@ -69,7 +66,6 @@ def prepare(features):
                       "agri": features["land_fibrefarm_sqkm"].astype(float).values,
                       "labour": features["labour cost (veg)"].astype(float).values})
     d["t"] = d["year"] - config.VEG_REGRESSION_T0
-    d["lfund"] = np.log(features["total funding"].astype(float).values)
     with np.errstate(divide="ignore", invalid="ignore"):
         d["lprice"] = np.log(features["value (veg)"].astype(float).values / d["y"].values)
     d = d.sort_values("year").reset_index(drop=True)

@@ -12,7 +12,6 @@ from .pipeline import assemble
 
 # (label, parameter, low, high)
 RANGES = [
-    ("Leftover share of local production", "avg_leftover", 0.3, 0.5),
     ("Fibre share of food waste (±25%)", "fibre_waste_share", config.FIBRE_WASTE_SHARE * 0.75, config.FIBRE_WASTE_SHARE * 1.25),
     ("Protein share of food waste (±25%)", "protein_waste_share", config.PROTEIN_WASTE_SHARE * 0.75, config.PROTEIN_WASTE_SHARE * 1.25),
     ("Years averaged for output per protein farm", "protein_per_farm_years", 2, 5),
@@ -20,7 +19,6 @@ RANGES = [
     ("Farming share of land, growth (pp/yr)", "agri_land_pct_step", 0.0, 0.10),
     ("Veg farm labour, extra growth (%/yr)", "veg_labour_growth", -0.02, 0.02),
     ("CPI after 2025 (pp shift)", "cpi_shift_pp", -1.0, 1.0),
-    ("Grant growth from 2026", "grant_growth_rate", 0.0, 0.05),
     ("Sale price markup", "markup", 0.3, 0.7),
     ("Veg land cost change ($/m² per yr)", "veg_land_cost_change", -1.0, 0.0),
 ]
