@@ -105,8 +105,7 @@ Government funding is not a model input (it was tested in the regression and sho
 │   ├── raw/                 # input files (git-ignored, see "Data files" below)
 │   └── processed/           # outputs written by the pipeline (git-ignored)
 ├── notebooks/
-│   ├── summary.ipynb        # runs the model, shows results, plots and evaluation
-│   └── archive/             # the original all-in-one exploration notebook, for reference
+│   └── summary.ipynb        # runs the model, shows results, plots and evaluation
 ├── src/
 │   ├── config.py            # file paths and every model assumption in one place
 │   ├── data_loading.py      # reads the Excel tables, the SingStat CSV and hand-compiled series
