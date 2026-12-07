@@ -40,6 +40,7 @@ data/processed/*
 *.xls
 *.parquet
 *.pptx
+*.pdf
 
 # Local working files kept outside the repo structure
 /project2.ipynb
@@ -50,3 +51,4 @@ data/processed/*
 /old and tests/
 /notebooks/archive/
 /project2_slide deck.pptx
+/project2_written paper.pdf
